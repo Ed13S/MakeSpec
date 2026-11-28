@@ -343,6 +343,14 @@
   
   .step-title { font-size: 1.05rem; font-weight: 700; margin-bottom: 6px; display: flex; align-items: center; }
   .step-time { font-family: var(--mono); font-size: 0.75rem; color: var(--ink-faint); margin-left: 12px; background: #F0F4F8; padding: 2px 8px; border-radius: 12px; }
+  .step-main { min-width: 0; flex: 1; }
+  .step-fig { margin: 12px 0 0; }
+  .step-fig img { width: 100%; max-width: 640px; height: auto; display: block; border-radius: 6px; border: 1px solid var(--ink); }
+  .step-fig figcaption { font-family: var(--mono); font-size: 0.72rem; color: var(--ink-soft); margin-top: 4px; }
+  .step-fig.wiring .step-fig-svg { max-width: 640px; border: 1px solid var(--paper-deep); border-radius: 6px; background: #fff; padding: 8px; overflow: auto; }
+  .step-callouts { margin: 8px 0 0; padding-left: 18px; font-size: 0.88rem; color: var(--ink-soft); }
+  .bp-legend { columns: 2; font-size: 0.88rem; color: var(--ink-soft); margin: 10px 0 0; }
+  .bp-legend span { font-family: var(--mono); font-size: 0.78rem; }
   .step-desc { color: var(--ink-soft); font-size: 0.95rem; }
 
   .notice-list { list-style: none; padding: 0; margin: 0; }
@@ -930,7 +938,7 @@ Schema:
   ],
   "equipment": [ { "name": string, "purpose": string } ],
   "materials": [ { "name": string, "qty": string, "notes": string } ],
-  "procedure": [ { "step_number": number, "title": string, "description": string, "est_time": string } ],
+  "procedure": [ { "step_number": number, "title": string, "description": string, "est_time": string, "diagram": "assembly" | "wiring" | "none", "focus_parts": [ string ] (exact part names added or worked on in this step), "parts_in_view": [ string ] (exact names of every part already installed by this step), "view": "iso" | "front" | "back" | "side" | "top", "exploded": boolean (true to show the part spaced out above where it will go), "callouts": [ string ] (1-3 short drawing notes such as "4 x M3 screws" or "holes 20 mm apart") } ],
   "safety_notes": [ string ],
   "open_questions": [ string ],
   "circuit": {
@@ -976,6 +984,7 @@ Rules:
 - code: only set "relevant": true and fill this in when the project involves a microcontroller, single-board computer, or anything programmable (Arduino, ESP32, Raspberry Pi, etc). Put the main program in "content" with its "filename" and "language" as one complete, runnable file (not a fragment) covering the core behavior described, with brief inline comments. If the project genuinely needs more files (a config header, a web UI page, a helper module), put them in "extra_files"; otherwise leave it empty and do not pad. Declare every pin or GPIO as a named constant at the top of the code, named after the circuit pin labels, and make the pin numbers match the circuit connections exactly. List required libraries in "libraries" and say how to compile/upload or run it in "setup". If the project has no programmable component, set "relevant": false and leave the other code fields empty.
 - Tailor tool/equipment complexity to the stated skill level.
 - Keep procedure steps concrete and ordered; include realistic time estimates.
+- Every step gets a picture: set focus_parts and parts_in_view with part names copied exactly from the parts list, pick the view that shows the work best, and use diagram "wiring" for soldering/wiring steps or "none" for steps with nothing to draw (e.g. waiting for glue). parts_in_view grows as the build progresses so the pictures show the project being assembled.
 - Always include safety_notes relevant to the tools/materials involved.
 - Respond with ONLY the JSON object, nothing else.`;
 
@@ -1095,7 +1104,13 @@ const SPEC_RESPONSE_SCHEMA = {
         type: "object",
         properties: {
           step_number: { type: "number" }, title: { type: "string" },
-          description: { type: "string" }, est_time: { type: "string" }
+          description: { type: "string" }, est_time: { type: "string" },
+          diagram: { type: "string", enum: ["assembly", "wiring", "none"] },
+          focus_parts: { type: "array", items: { type: "string" } },
+          parts_in_view: { type: "array", items: { type: "string" } },
+          view: { type: "string", enum: ["iso", "front", "back", "side", "top"] },
+          exploded: { type: "boolean" },
+          callouts: { type: "array", items: { type: "string" } }
         }
       }
     },
@@ -1340,15 +1355,16 @@ function renderSpec(spec){
     <tbody>${matRows || '<tr><td colspan="3">No materials listed.</td></tr>'}</tbody></table>`;
 
   // Procedure
-  const stepsHtml = (spec.procedure || []).map(s => `
+  const stepsHtml = (spec.procedure || []).map((s, i) => `
     <div class="procedure-step">
       <div class="step-num">${escapeHtml(s.step_number)}</div>
-      <div>
+      <div class="step-main">
         <div class="step-title">${escapeHtml(s.title)}<span class="step-time">${escapeHtml(s.est_time || '')}</span></div>
         <div class="step-desc">${escapeHtml(s.description)}</div>
+        <div class="step-fig-slot" data-step="${i}"></div>
       </div>
     </div>`).join('');
-  document.getElementById('panel-procedure').innerHTML = stepsHtml || '<p>No procedure listed.</p>';
+  document.getElementById('panel-procedure').innerHTML = (stepsHtml || '<p>No procedure listed.</p>') + '<div id="final-blueprints"></div>';
 
   // Notes
   const safety = (spec.safety_notes || []).map(n => `<li>${escapeHtml(n)}</li>`).join('');
@@ -2164,6 +2180,7 @@ function render3D(rawParts){
   buildGroundAndLights();
   makeThumbnails(V.parts);
   renderPartSections();
+  if (state.currentSpec) renderStepDiagrams(state.currentSpec);
   updateSizeReadout();
   applyHighlight();
   syncControls();
@@ -2581,6 +2598,264 @@ function makeThumbnails(parts){
   });
   r.dispose();
   if (r.forceContextLoss) r.forceContextLoss();
+}
+
+// ============================================================
+// BLUEPRINT PICTURES (method steps + finished build)
+// Technical-drawing style renders of the same 3D parts: blue paper, grid,
+// the parts for the step in colour, everything already built faded, and
+// dimension lines in millimetres.
+// ============================================================
+const BP_BLUE = '#0d4a82', BP_GRID = 'rgba(255,255,255,0.10)', BP_LINE = '#e8f3ff';
+
+function bpNorm(s){ return String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); }
+
+// names the model gave -> indexes into V.parts (exact, then contained either way)
+function bpMatchParts(names){
+  const out = new Set();
+  (names || []).forEach(n => {
+    const q = bpNorm(n); if (!q) return;
+    let hit = V.parts.filter(p => bpNorm(p.name) === q);
+    if (!hit.length) hit = V.parts.filter(p => { const pn = bpNorm(p.name); return pn.includes(q) || q.includes(pn); });
+    hit.forEach(p => out.add(p.index));
+  });
+  return out;
+}
+
+// older specs / sloppy answers: work out the parts from the step text
+function bpGuessParts(text){
+  const t = ' ' + bpNorm(text) + ' ', out = new Set();
+  V.parts.forEach(p => {
+    const n = bpNorm(p.name);
+    if (n && t.includes(' ' + n + ' ')) out.add(p.index);
+    else {
+      const w = n.split(' ').filter(x => x.length >= 5);
+      if (w.length && w.every(x => t.includes(x))) out.add(p.index);
+    }
+  });
+  return out;
+}
+
+function bpCamera(view, box, W, H){
+  const c = box.getCenter(new THREE.Vector3()), s = box.getSize(new THREE.Vector3());
+  const dirs = { front: [0, 0, 1], back: [0, 0, -1], side: [1, 0, 0], top: [0, 1, 0], iso: [1, 0.85, 1.15] };
+  const dir = new THREE.Vector3(...(dirs[view] || dirs.iso)).normalize();
+  const D = s.length() * 2 + 100;
+  const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, D * 4);
+  cam.up.set(0, view === 'top' ? 0 : 1, view === 'top' ? -1 : 0);
+  cam.position.copy(c).addScaledVector(dir, D); cam.lookAt(c); cam.updateMatrixWorld(true);
+  let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+  for (let i = 0; i < 8; i++){
+    const q = new THREE.Vector3(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).applyMatrix4(cam.matrixWorldInverse);
+    x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y);
+  }
+  let hw = (x1 - x0) / 2 * 1.5 + 8, hh = (y1 - y0) / 2 * 1.5 + 8;
+  const asp = W / H; if (hw / hh < asp) hw = hh * asp; else hh = hw / asp;
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  cam.left = cx - hw; cam.right = cx + hw; cam.top = cy + hh; cam.bottom = cy - hh; cam.updateProjectionMatrix();
+  return cam;
+}
+
+function bpToPx(v, cam, W, H){ const q = v.clone().project(cam); return { x: (q.x + 1) / 2 * W, y: (1 - q.y) / 2 * H }; }
+
+function bpBox(items){
+  const box = new THREE.Box3();
+  items.forEach(it => it.part.insts.forEach(i => box.union(it.part.bbox.clone().applyMatrix4(instMatrix(i, it.part.offset, it.t)))));
+  return box;
+}
+
+function bpDraw2DBase(ctx, W, H){
+  ctx.fillStyle = BP_BLUE; ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = BP_GRID; ctx.lineWidth = 1;
+  for (let x = 0; x <= W; x += 20){ ctx.beginPath(); ctx.moveTo(x + .5, 0); ctx.lineTo(x + .5, H); ctx.stroke(); }
+  for (let y = 0; y <= H; y += 20){ ctx.beginPath(); ctx.moveTo(0, y + .5); ctx.lineTo(W, y + .5); ctx.stroke(); }
+  ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 2; ctx.strokeRect(6, 6, W - 12, H - 12);
+}
+
+function bpArrow(ctx, x, y, dx, dy){
+  const L = 8, a = Math.atan2(dy, dx);
+  ctx.beginPath(); ctx.moveTo(x, y);
+  ctx.lineTo(x - L * Math.cos(a - 0.3), y - L * Math.sin(a - 0.3));
+  ctx.lineTo(x - L * Math.cos(a + 0.3), y - L * Math.sin(a + 0.3));
+  ctx.closePath(); ctx.fill();
+}
+
+function bpDimension(ctx, a, b, out, label, off){
+  const pa = { x: a.x + out.x * off, y: a.y + out.y * off }, pb = { x: b.x + out.x * off, y: b.y + out.y * off };
+  ctx.strokeStyle = '#ffd24a'; ctx.fillStyle = '#ffd24a'; ctx.lineWidth = 1.2;
+  [[a, pa], [b, pb]].forEach(([p, q]) => {
+    ctx.beginPath(); ctx.moveTo(p.x + out.x * 3, p.y + out.y * 3); ctx.lineTo(q.x + out.x * 6, q.y + out.y * 6); ctx.stroke();
+  });
+  ctx.beginPath(); ctx.moveTo(pa.x, pa.y); ctx.lineTo(pb.x, pb.y); ctx.stroke();
+  const ux = pb.x - pa.x, uy = pb.y - pa.y, len = Math.hypot(ux, uy) || 1;
+  bpArrow(ctx, pa.x, pa.y, -ux / len, -uy / len); bpArrow(ctx, pb.x, pb.y, ux / len, uy / len);
+  const mx = (pa.x + pb.x) / 2, my = (pa.y + pb.y) / 2;
+  ctx.font = '600 12px ui-monospace, Menlo, Consolas, monospace';
+  const tw = ctx.measureText(label).width + 8;
+  ctx.fillStyle = BP_BLUE; ctx.fillRect(mx - tw / 2, my - 8, tw, 16);
+  ctx.fillStyle = '#ffd24a'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(label, mx, my + 0.5);
+  ctx.textAlign = 'left';
+}
+
+// dimension lines along the three bounding-box axes, on the outside edges
+function bpDimensions(ctx, box, cam, W, H){
+  const centre = bpToPx(box.getCenter(new THREE.Vector3()), cam, W, H);
+  const mn = box.min, mx = box.max;
+  [['x', 'X'], ['y', 'Y'], ['z', 'Z']].forEach(([ax]) => {
+    const others = ['x', 'y', 'z'].filter(k => k !== ax);
+    let best = null;
+    for (let i = 0; i < 4; i++){
+      const p0 = new THREE.Vector3(), p1 = new THREE.Vector3();
+      [p0, p1].forEach(p => { p[ax] = ax === 'x' ? 0 : 0; });
+      p0[ax] = mn[ax]; p1[ax] = mx[ax];
+      p0[others[0]] = p1[others[0]] = (i & 1) ? mx[others[0]] : mn[others[0]];
+      p0[others[1]] = p1[others[1]] = (i & 2) ? mx[others[1]] : mn[others[1]];
+      const a = bpToPx(p0, cam, W, H), b = bpToPx(p1, cam, W, H);
+      const len = Math.hypot(b.x - a.x, b.y - a.y);
+      if (len < 26) continue;
+      let nx = -(b.y - a.y) / len, ny = (b.x - a.x) / len;
+      const m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      let score = (m.x - centre.x) * nx + (m.y - centre.y) * ny;
+      if (score < 0){ nx = -nx; ny = -ny; score = -score; }
+      if (!best || score > best.score) best = { a, b, out: { x: nx, y: ny }, score };
+    }
+    if (best) bpDimension(ctx, best.a, best.b, best.out, fmtMM(mx[ax] - mn[ax]) + ' mm', 20);
+  });
+}
+
+function bpTitleBlock(ctx, W, H, title, sub){
+  const bw = Math.min(W * 0.62, 300), bh = 38, x = W - bw - 12, y = H - bh - 12;
+  ctx.fillStyle = 'rgba(8,43,82,0.92)'; ctx.fillRect(x, y, bw, bh);
+  ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 1; ctx.strokeRect(x + .5, y + .5, bw, bh);
+  ctx.fillStyle = BP_LINE; ctx.textBaseline = 'alphabetic';
+  ctx.font = '700 12px ui-monospace, Menlo, Consolas, monospace';
+  let t = String(title); while (ctx.measureText(t).width > bw - 14 && t.length > 4) t = t.slice(0, -2);
+  ctx.fillText(t === String(title) ? t : t + '…', x + 7, y + 16);
+  ctx.font = '11px ui-monospace, Menlo, Consolas, monospace'; ctx.fillStyle = '#9cc7f0';
+  ctx.fillText(sub, x + 7, y + 31);
+}
+
+// one drawing. items: [{ part, role: 'focus'|'normal'|'ghost', t }]. Returns the 2D canvas.
+function bpRender(r, items, view, W, H, opts){
+  opts = opts || {};
+  const sc = new THREE.Scene();
+  sc.add(new THREE.HemisphereLight(0xffffff, 0x8fb4de, 1.0));
+  const dl = new THREE.DirectionalLight(0xffffff, 0.8); dl.position.set(2, 3, 2.5); sc.add(dl);
+  items.forEach(it => {
+    const p = it.part;
+    p.instances.forEach(inst => {
+      const g = p.template.clone(true);
+      g.traverse(o => {
+        if (o.isMesh){
+          if (it.role === 'ghost') o.material = new THREE.MeshBasicMaterial({ color: 0x8ec5ff, transparent: true, opacity: 0.14, depthWrite: false });
+          else if (it.role === 'normal') o.material = new THREE.MeshStandardMaterial({ color: 0xd3e6f8, roughness: 0.8, transparent: true, opacity: 0.6 });
+          o.castShadow = false; o.receiveShadow = false;
+        } else if (o.isLineSegments){
+          o.material = new THREE.LineBasicMaterial({ color: it.role === 'focus' ? 0x0b1d2e : 0xe8f3ff, transparent: true, opacity: it.role === 'ghost' ? 0.3 : 0.9 });
+        }
+      });
+      const pos = inst.pos.clone();
+      if (it.t && p.offset) pos.addScaledVector(p.offset, it.t);
+      g.position.copy(pos); g.quaternion.copy(inst.quat);
+      sc.add(g);
+    });
+  });
+  const box = bpBox(items);
+  if (box.isEmpty()) return null;
+  const cam = bpCamera(view, box, W, H);
+  r.setSize(W, H, false); r.setClearColor(0x000000, 0);
+  r.render(sc, cam);
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const ctx = cv.getContext('2d');
+  bpDraw2DBase(ctx, W, H);
+  ctx.drawImage(r.domElement, 0, 0, W, H);
+  const focus = items.filter(i => i.role === 'focus');
+  if (opts.dims !== false) bpDimensions(ctx, focus.length ? bpBox(focus) : box, cam, W, H);
+  if (opts.balloons){
+    ctx.font = '700 12px ui-monospace, Menlo, Consolas, monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    items.forEach((it, n) => {
+      const c = it.part.localCenter.clone().applyMatrix4(instMatrix(it.part.instances[0], it.part.offset, it.t));
+      const q = bpToPx(c, cam, W, H);
+      ctx.fillStyle = '#ffd24a'; ctx.beginPath(); ctx.arc(q.x, q.y, 10, 0, 7); ctx.fill();
+      ctx.fillStyle = '#0b1d2e'; ctx.fillText(String(n + 1), q.x, q.y + 0.5);
+    });
+    ctx.textAlign = 'left';
+  }
+  if (opts.label){ ctx.fillStyle = BP_LINE; ctx.font = '700 12px ui-monospace, Menlo, Consolas, monospace'; ctx.textBaseline = 'alphabetic'; ctx.fillText(opts.label, 16, 26); }
+  if (opts.title) bpTitleBlock(ctx, W, H, opts.title, opts.sub || '');
+  return cv;
+}
+
+function bpNewRenderer(){
+  try { return new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); } catch(e){ return null; }
+}
+
+function bpFigureHTML(url, alt, name){
+  return `<figure class="step-fig"><img src="${url}" alt="${escapeHtml(alt)}"><figcaption><a href="${url}" download="${escapeHtml(name)}.png">Download PNG</a></figcaption></figure>`;
+}
+
+// fills the picture slots in the Procedure tab and the finished-build sheets
+function renderStepDiagrams(spec){
+  const host = document.getElementById('final-blueprints');
+  if (host) host.innerHTML = '';
+  document.querySelectorAll('.step-fig-slot').forEach(s => { s.innerHTML = ''; });
+  if (typeof THREE === 'undefined' || !V.parts.length) return;
+  const r = bpNewRenderer(); if (!r) return;
+  r.setPixelRatio(1);
+  const steps = spec.procedure || [];
+  const title = spec.project_title || 'Project';
+  try {
+    let built = new Set();
+    steps.forEach((s, si) => {
+      const slot = document.querySelector(`.step-fig-slot[data-step="${si}"]`);
+      if (!slot) return;
+      const kind = String(s.diagram || '').toLowerCase();
+      if (kind === 'none') return;
+      const text = `${s.title || ''} ${s.description || ''}`;
+      let focus = bpMatchParts(s.focus_parts);
+      if (!focus.size) focus = bpGuessParts(text);
+      const named = bpMatchParts(s.parts_in_view);
+      focus.forEach(i => built.add(i)); named.forEach(i => built.add(i));
+      const wiring = kind === 'wiring' || (!kind && currentCircuitSVG && /\b(wire|wiring|solder|connect|jumper)\b/i.test(text) && !focus.size);
+      if (wiring && currentCircuitSVG){
+        slot.innerHTML = `<figure class="step-fig wiring"><div class="step-fig-svg">${currentCircuitSVG}</div><figcaption>Wiring for this step. Full diagram in the Circuit &amp; pinouts tab.</figcaption></figure>`;
+        return;
+      }
+      if (!focus.size) return;
+      const view = ['iso', 'front', 'back', 'side', 'top'].includes(s.view) ? s.view : 'iso';
+      const items = V.parts.filter(p => built.has(p.index) || focus.has(p.index)).map(p => ({
+        part: p, role: focus.has(p.index) ? 'focus' : 'normal', t: (s.exploded && focus.has(p.index)) ? 0.7 : 0
+      }));
+      V.parts.filter(p => !built.has(p.index) && !focus.has(p.index)).forEach(p => items.push({ part: p, role: 'ghost', t: 0 }));
+      const cv = bpRender(r, items, view, 640, 420, { title: `STEP ${s.step_number ?? si + 1}  ${s.title || ''}`, sub: `${view.toUpperCase()} VIEW · mm`, balloons: false });
+      if (!cv) return;
+      const callouts = Array.isArray(s.callouts) ? s.callouts.filter(Boolean) : [];
+      slot.innerHTML = bpFigureHTML(cv.toDataURL('image/png'), `Blueprint for step ${s.step_number ?? si + 1}`, `${slugify(title)}_step_${s.step_number ?? si + 1}`)
+        + (callouts.length ? `<ul class="step-callouts">${callouts.map(c => `<li>${escapeHtml(c)}</li>`).join('')}</ul>` : '');
+    });
+
+    // finished build: four-view sheet + numbered exploded drawing
+    if (host){
+      const all = V.parts.map(p => ({ part: p, role: 'normal', t: 0 }));
+      const views = [['front', 'FRONT'], ['top', 'TOP'], ['side', 'SIDE'], ['iso', 'ISOMETRIC']];
+      const sheet = document.createElement('canvas'); sheet.width = 1280; sheet.height = 880;
+      const sx = sheet.getContext('2d'); bpDraw2DBase(sx, 1280, 880);
+      views.forEach(([v, label], i) => {
+        const cv = bpRender(r, all.map(a => ({ ...a, role: 'focus' })), v, 620, 420, { label, dims: true });
+        if (cv) sx.drawImage(cv, 10 + (i % 2) * 630, 10 + Math.floor(i / 2) * 430);
+      });
+      bpTitleBlock(sx, 1280, 880, `${title} - finished build`, 'FRONT / TOP / SIDE / ISO · all dimensions in mm');
+      const exploded = V.parts.map(p => ({ part: p, role: 'focus', t: 1 }));
+      const ex = bpRender(r, exploded, 'iso', 900, 600, { dims: false, balloons: true, title: `${title} - exploded`, sub: 'Numbers match the parts list below' });
+      host.innerHTML = `
+        <h3 class="diagram-heading spaced">Finished build</h3>
+        <p class="parts-sub">Blueprint-style drawings of the finished project, generated from the 3D model. Yellow lines are overall sizes in millimetres.</p>
+        ${bpFigureHTML(sheet.toDataURL('image/png'), 'Four-view blueprint of the finished build', slugify(title) + '_blueprint')}
+        ${ex ? bpFigureHTML(ex.toDataURL('image/png'), 'Numbered exploded drawing', slugify(title) + '_exploded') : ''}
+        ${ex ? `<ol class="bp-legend">${V.parts.map(p => `<li>${escapeHtml(p.name)}${p.qty > 1 ? ' ×' + p.qty : ''} <span>${escapeHtml(dimsText(p.size))}</span></li>`).join('')}</ol>` : ''}`;
+    }
+  } catch(e){ console.warn('Blueprint rendering failed:', e); }
+  r.dispose(); if (r.forceContextLoss) r.forceContextLoss();
 }
 
 // ---------- part cards below the model ----------
