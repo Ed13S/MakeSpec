@@ -1664,6 +1664,7 @@ function renderDiagrams(parts, circuit){
       ${circuit.explanation ? `<p class="code-explanation">${escapeHtml(circuit.explanation)}</p>` : ''}
       <div class="circuit-toolbar">
         <button type="button" class="btn-sm" id="openWireframeBtn">Open in WireFrame</button>
+        <button type="button" class="btn-sm" id="downloadWireBtn">Download .wire file</button>
         <button type="button" class="btn-sm" id="copyWireframeBtn">Copy for WireFrame</button>
         <button type="button" class="btn-sm" id="downloadCircuitBtn">Download circuit (.svg)</button>
         <button type="button" class="btn-sm btn-link" id="wireframeUrlBtn" title="Change where Open in WireFrame goes">WireFrame address</button>
@@ -1727,6 +1728,44 @@ function renderDiagrams(parts, circuit){
       if (url.length > 190000){ say('This circuit is too big for a link. Use "Copy for WireFrame" and paste it into WireFrame\'s AI Assistant.'); return; }
       const w = window.open(url, 'wireframe');
       say(w ? 'Opened in WireFrame as a new project.' : 'Your browser blocked the new tab. Allow pop-ups for this page, or use "Copy for WireFrame".');
+    });
+    // .wire file: asked from WireFrame itself (the embedded view, or a hidden copy) so it is exactly what WireFrame saves
+    const wfState = { ready: false };
+    window.addEventListener('message', ev => { if (ev.data && ev.data.type === 'makespec-ready' && ev.source === wfFrame.contentWindow) wfState.ready = true; });
+    document.getElementById('downloadWireBtn').addEventListener('click', async () => {
+      const btn = document.getElementById('downloadWireBtn');
+      const say2 = t => { status.textContent = t; };
+      btn.disabled = true; say2('Preparing the .wire file…');
+      let temp = null, target = wfFrame.dataset.loaded && wfState.ready ? wfFrame : null;
+      const cleanup = () => { if (temp) temp.remove(); btn.disabled = false; };
+      try {
+        const link = wireframeLink(circuit);
+        if (link.length > 190000) throw new Error('This circuit is too big to send to WireFrame.');
+        if (!target){
+          temp = document.createElement('iframe'); temp.setAttribute('aria-hidden', 'true');
+          temp.style.cssText = 'position:fixed;left:-9999px;top:0;width:900px;height:600px;border:0';
+          temp.src = link.replace('#makespec=', '?embed=1#makespec=');
+          const ready = new Promise((res, rej) => {
+            const h = ev => { if (ev.data && ev.data.type === 'makespec-ready' && ev.source === temp.contentWindow){ window.removeEventListener('message', h); res(); } };
+            window.addEventListener('message', h);
+            setTimeout(() => { window.removeEventListener('message', h); rej(new Error('WireFrame did not answer. Check the WireFrame address, and that the WireFrame update is published.')); }, 20000);
+          });
+          document.body.appendChild(temp);
+          await ready; target = temp;
+        }
+        const file = await new Promise((res, rej) => {
+          const h = ev => { if (ev.data && ev.data.type === 'makespec-wire' && ev.source === target.contentWindow){ window.removeEventListener('message', h); ev.data.error ? rej(new Error(ev.data.error)) : res(ev.data); } };
+          window.addEventListener('message', h);
+          setTimeout(() => { window.removeEventListener('message', h); rej(new Error('WireFrame did not send the file.')); }, 8000);
+          target.contentWindow.postMessage({ type: 'makespec-wire-request' }, '*');
+        });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([file.text], { type: 'application/x-wireframe+json' }));
+        a.download = file.name || 'circuit.wire'; document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+        say2(`Downloaded ${file.name}. Open it in WireFrame with File > Open.`);
+      } catch(err){ say2(err.message); }
+      cleanup();
     });
     document.getElementById('copyWireframeBtn').addEventListener('click', async () => {
       try {
@@ -2157,6 +2196,7 @@ function render3D(rawParts){
   });
 
   fillFallbackOffsets();
+  try { if (state.currentSpec) renderStepDiagrams(state.currentSpec); } catch(e){ console.warn('Step pictures failed:', e); }
 
   const asm = unionBox(0, true);
   V.assembledBox = asm;
@@ -2180,7 +2220,6 @@ function render3D(rawParts){
   buildGroundAndLights();
   makeThumbnails(V.parts);
   renderPartSections();
-  if (state.currentSpec) renderStepDiagrams(state.currentSpec);
   updateSizeReadout();
   applyHighlight();
   syncControls();
@@ -2821,7 +2860,13 @@ function renderStepDiagrams(spec){
         slot.innerHTML = `<figure class="step-fig wiring"><div class="step-fig-svg">${currentCircuitSVG}</div><figcaption>Wiring for this step. Full diagram in the Circuit &amp; pinouts tab.</figcaption></figure>`;
         return;
       }
-      if (!focus.size) return;
+      if (!focus.size){
+        // nothing in the text names a part: still show the build so far as an overview
+        const ov = V.parts.map(p => ({ part: p, role: built.size ? (built.has(p.index) ? 'normal' : 'ghost') : 'normal', t: 0 }));
+        const cv0 = bpRender(r, ov, ['iso', 'front', 'back', 'side', 'top'].includes(s.view) ? s.view : 'iso', 640, 420, { title: `STEP ${s.step_number ?? si + 1}  ${s.title || ''}`, sub: 'OVERVIEW · mm', dims: false });
+        if (cv0) slot.innerHTML = bpFigureHTML(cv0.toDataURL('image/png'), `Overview for step ${s.step_number ?? si + 1}`, `${slugify(title)}_step_${s.step_number ?? si + 1}`);
+        return;
+      }
       const view = ['iso', 'front', 'back', 'side', 'top'].includes(s.view) ? s.view : 'iso';
       const items = V.parts.filter(p => built.has(p.index) || focus.has(p.index)).map(p => ({
         part: p, role: focus.has(p.index) ? 'focus' : 'normal', t: (s.exploded && focus.has(p.index)) ? 0.7 : 0
