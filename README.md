@@ -75,7 +75,14 @@ The Circuit & pinouts tab has buttons for [Ed13S/WireFrame](https://github.com/E
 
 * **WireFrame schematic** (default view) shows the circuit as a real WireFrame schematic right inside the tab; **Simple wiring** switches back to the quick diagram.
 * **Open in WireFrame** opens WireFrame in a new tab and imports the circuit as a new project (real parts, pins matched by name or number, unused pins marked no-connect, checks run).
+* **Download .wire file** saves the circuit as a WireFrame file you can open with File > Open.
 * **Copy for WireFrame** copies the circuit as JSON, to paste into WireFrame's AI Assistant (Make a circuit, reply box).
 * **WireFrame address** changes where "Open" points (default `https://ed13s.github.io/WireFrame/`).
 
 The importer lives in WireFrame (`makespec.js`), so that needs to be deployed too.
+
+---
+
+## Blueprints in the method
+
+Every Procedure step now gets a blueprint-style picture made from the 3D model: the parts for that step in colour, everything built so far faded, and yellow dimension lines in millimetres. Wiring steps show the circuit diagram instead, and steps with nothing to draw (like waiting for glue) have none. At the bottom, **Finished build** has a front/top/side/isometric sheet with overall sizes and a numbered exploded drawing. Each picture has a Download PNG link.
