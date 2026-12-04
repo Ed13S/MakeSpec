@@ -17,7 +17,7 @@ It runs entirely in your web browser. There is nothing to install and no account
 ## Quick start
 
 1. **Get a free API key.** MakeSpec uses Google's Gemini AI. Go to [Google AI Studio](https://aistudio.google.com/apikey), sign in with a Google account and create a key.
-2. **Open MakeSpec** (the live site linked from this repository, or `index.html` from a download).
+2. **Open the MakeSpec website** (linked from this repository's About box).
 3. **Paste your key** into the *API key* box. It is saved in your browser only.
 4. **Describe your project.** Only the idea is required. The more you say about size, style and features, the better the result. Tell it what parts you already own and your skill level, and it will tailor the plan.
 5. Press **Generate spec**. A detailed plan can take a minute or two, but you don't have to wait for the end: the parts list, 3D shapes, tools and steps appear on the page as the AI writes them, so you can already read and rotate what is there.
@@ -66,21 +66,12 @@ A `.spec` file is plain JSON with a different extension, just like WireFrame's `
 
 ---
 
-## Running it yourself
+## Feedback and ideas
 
-MakeSpec is a single `index.html` file.
-
-```bash
-git clone https://github.com/Ed13S/makespec.git
-cd makespec
-```
-
-Then open `index.html` in your browser. To publish your own copy, turn on GitHub Pages for the repository (Settings > Pages).
-
-It loads [Three.js](https://threejs.org/) and [JSZip](https://stuk.github.io/jszip/) from a CDN, so you need an internet connection.
+Found a bug or have an idea? Suggestions are welcome: [open an issue](https://github.com/Ed13S/makespec/issues) or send a pull request. Changes are only ever merged by the owner.
 
 ---
 
-## Feedback and ideas
+## Licence
 
-Found a bug or have an idea? [Open an issue](https://github.com/Ed13S/makespec/issues).
+MakeSpec is free to use on its website, but it is **not open source**. You may use it online and read the code, and you may suggest improvements. You may not copy, download, modify, host or reuse it. See [LICENSE](LICENSE) for the full terms.
