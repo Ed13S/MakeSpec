@@ -81,3 +81,8 @@ It loads [Three.js](https://threejs.org/) and [JSZip](https://stuk.github.io/jsz
 ## Feedback and ideas
 
 Found a bug or have an idea? [Open an issue](https://github.com/Ed13S/makespec/issues).
+
+<img width="2140" height="1484" alt="81298edbf3929075bbc1bbf44fab0210d10c037a2f8a12ff1907d7f71eba7f94" src="https://github.com/user-attachments/assets/e1ad33b9-09c4-4f20-82d5-a3f9b22a0dca" />
+<img width="1210" height="1490" alt="64039dc15bdac744f7a886c9475d1d3d00e8ca1c350da665da172aea2756fce5" src="https://github.com/user-attachments/assets/3767671d-5489-436f-aff1-8aead1dd3ecc" />
+<img width="1434" height="1486" alt="f76d785a4202eef6b384f27963c08eb763b5e1f3a6a50a0d0243a5dd1b05d761" src="https://github.com/user-attachments/assets/89a45bd6-2705-4c70-9eca-0639f1e5161c" />
+<img width="2230" height="1484" alt="e1bb2f621aa74a84d7c947064d259dbc167965e7f64c705dcf40c9cfd7b20104" src="https://github.com/user-attachments/assets/3d6c76ff-45b7-47d7-b512-776430f7d8ad" />
