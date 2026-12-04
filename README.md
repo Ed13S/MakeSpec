@@ -20,7 +20,7 @@ It runs entirely in your web browser. There is nothing to install and no account
 2. **Open MakeSpec** (the live site linked from this repository, or `index.html` from a download).
 3. **Paste your key** into the *API key* box. It is saved in your browser only.
 4. **Describe your project.** Only the idea is required. The more you say about size, style and features, the better the result. Tell it what parts you already own and your skill level, and it will tailor the plan.
-5. Press **Generate spec** and wait. A detailed plan can take a minute or two.
+5. Press **Generate spec**. A detailed plan can take a minute or two, but you don't have to wait for the end: the parts list, 3D shapes, tools and steps appear on the page as the AI writes them, so you can already read and rotate what is there.
 6. Not quite right? Use **Request Changes** ("make it smaller", "use an Arduino instead", "no 3D printer") and the whole plan updates, including the 3D model, circuit and code.
 
 ---
@@ -33,6 +33,7 @@ Parts are marked *Have* or *Need* based on what you told it you own. Instruction
 ### 3D model
 - Spin, zoom and pan the model. Hover a part to see its size, click it to isolate it.
 - **Exploded view** spaces the parts out along the direction they fit together, with guide lines and labels, like an assembly diagram.
+- **Build timeline:** switch from *3D model* to *Build timeline* and drag the slider. The model is built up one step at a time, the parts added in that step are highlighted and fly into place, and the step's instructions show over the model. **Play all** plays the whole build, and **Video: step** / **Video: all steps** save it as a `.webm` video with the step captions on it.
 - Parts are split into **parts to print** and **visual-only components** (things you buy or already own).
 - **Downloads:**
   - Printable parts as **STL** files (one at a time, as one assembly, or a zip). They come out flat on the print bed, ready for a slicer.
@@ -59,7 +60,7 @@ A `.spec` file is plain JSON with a different extension, just like WireFrame's `
 - **Your key stays with you.** It is stored in your browser's local storage and sent only to Google (or OpenRouter, if you use that). There is no MakeSpec server. Anyone using the same browser profile on the same computer can see it, so don't use MakeSpec with your key on a shared computer.
 - **Several people on one computer?** Use the *Active Account Profile* menu to keep separate keys apart.
 - **Gemini busy or rate-limited?** Add an optional [OpenRouter](https://openrouter.ai/keys) key and MakeSpec falls back to it automatically.
-- **Don't refresh while it is generating.** Leaving the page loses the request, so keep the tab open until the plan appears.
+- **Keep the tab open while it generates.** Closing or refreshing the page stops it. You can switch to another tab or window, and if you allow notifications, MakeSpec tells you when the plan is ready.
 - **Big projects take longer.** The detailed 3D model makes the AI's answer larger, so complex builds can take a couple of minutes.
 - **Use a modern browser** (recent Chrome, Edge, Firefox or Safari) with WebGL, which the 3D view needs.
 
