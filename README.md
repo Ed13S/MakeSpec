@@ -47,9 +47,7 @@ The circuit can be shown as a proper schematic with **[WireFrame](https://github
 - **Copy for WireFrame** copies it so you can paste it into WireFrame's AI Assistant.
 
 ### Saving your work
-**Save project (.spec)** downloads everything (your inputs, the plan, the 3D model data, your change history) as a single `.spec` file. **Open project (.spec)** loads it back later or on another computer.
-
-A `.spec` file is plain JSON with a different extension, just like WireFrame's `.wire` files. You can open one in any text editor. Older exports ending in `.json` still open.
+**Save project (.spec)** downloads everything (your inputs, the plan, the 3D model data, your change history) as a single `.spec` file. **Open project (`.spec`)** loads it back later or on another computer.
 
 ---
 
