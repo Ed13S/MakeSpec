@@ -1,88 +1,85 @@
-# MAKESPEC — Parametric Fabrication Specification Engine
+# MakeSpec
 
-An isolated, client-side application architecture configured to process unstructured natural language design briefs into structural fabrication specifications, material requirements, sequentially indexed assembly procedures, and real-world parametric 3D layout approximations.
+**Describe a project. Get a build plan.**
 
----
+MakeSpec turns a plain-English project idea ("a desk lamp that dims when it gets dark", "a weather station for my balcony") into a complete build plan you can work from:
 
-## Technical Architecture Overview
+- a **parts list** that separates what you already have from what you need to buy
+- **tools, materials and step-by-step instructions**, each step with its own blueprint-style picture
+- a **3D model** you can spin around, pull apart (exploded view) and download
+- a **circuit diagram** and **starter code** for projects with electronics
+- **safety notes** and open questions to think about before you start
 
-The system operates entirely within a decentralized client-side runtime, bypassing central intermediate processing layers to optimize operational privacy and data integrity.
-
-### Core Pipelines
-* **Generative Telemetry Layer:** Manages context state machines to seamlessly convert arbitrary text strings into rigidly constrained payload schemas targeting the Google Gemini generative inference runtime array.
-* **Asynchronous JSON Invariant Constraints:** Enforces strict upstream serialization controls using direct client bindings to eliminate parsing anomalies and sanitize unstructured text nodes at the inference boundary.
-* **Local Cryptographic Profile Segregation:** Implements a localized state persistence driver that utilizes isolated browser storage partitions. Users can switch between unique identity context profiles without cross-contaminating validation tokens or access credentials.
-* **Parametric Spatial Layout Engine:** Parses derived dimension strings natively to generate relative 3D viewport representations using a Three.js WebGL canvas workspace rendering engine.
+It runs entirely in your web browser. There is nothing to install and no account to create.
 
 ---
 
-## Operational Constraints and Safeguards
+## Quick start
 
-### System Warnings: What NOT to do
-> **CRITICAL VIOLATION:** Do not expose confidential API authentication arrays to third-party script fragments, public diagnostic hooks, or external tracking architectures.
-> 
-> **EXECUTION INTERRUPT:** Do not clear volatile browser storage arrays or hard-refresh the application scope while an active streaming content-generation pipeline sequence is executing.
-> 
-> **BUFFER OVERFLOW RISK:** Do not input raw file buffers, image asset matrices, or multi-megabyte string blocks into the primary description fields. The interface is optimized exclusively for semantic structural text parsing.
-
----
-
-## Implementation and Deployment Deployment Matrix
-
-### Prerequisites
-* An active, authorized API key provided by the **Google AI Studio** orchestration console.
-* A modern, standards-compliant web browser environment supporting **WebGL rendering contexts** and **LocalStorage allocations**.
-
-### Standard Setup Procedures
-
-1. **Local Initialization**
-   Clone the workspace index container and navigate to the root path:
-   ```bash
-   git clone [https://github.com/](https://github.com/)Ed13s/makespec.git
-   cd makespec
-   ```
+1. **Get a free API key.** MakeSpec uses Google's Gemini AI. Go to [Google AI Studio](https://aistudio.google.com/apikey), sign in with a Google account and create a key.
+2. **Open MakeSpec** (the live site linked from this repository, or `index.html` from a download).
+3. **Paste your key** into the *API key* box. It is saved in your browser only.
+4. **Describe your project.** Only the idea is required. The more you say about size, style and features, the better the result. Tell it what parts you already own and your skill level, and it will tailor the plan.
+5. Press **Generate spec** and wait. A detailed plan can take a minute or two.
+6. Not quite right? Use **Request Changes** ("make it smaller", "use an Arduino instead", "no 3D printer") and the whole plan updates, including the 3D model, circuit and code.
 
 ---
 
-## Circuit Diagrams and Code Generation
+## What you get
 
-For projects with electronics, the generated spec now includes:
+### Parts, tools and steps
+Parts are marked *Have* or *Need* based on what you told it you own. Instructions are ordered and come with time estimates. Every step that builds something has a blueprint-style picture: the pieces for that step in colour, everything already built faded, and dimension lines in millimetres. Wiring steps show the circuit instead. At the bottom there is a **Finished build** sheet with front, top, side and isometric views and a numbered exploded drawing. Any picture can be saved as a PNG.
 
-* **Wiring diagram** (Circuit & pinouts tab): components laid out around the main controller with colour-coded, routed wires, a connection table (hover a row to highlight its wire), and a one-click `.svg` download. Per-part pinouts are listed below it.
-* **Code** (Code tab): a complete starter program with pins declared as named constants that match the circuit, plus optional extra files, required libraries and compile/upload steps. Copy or download each file, or grab everything as a `.zip`.
+### 3D model
+- Spin, zoom and pan the model. Hover a part to see its size, click it to isolate it.
+- **Exploded view** spaces the parts out along the direction they fit together, with guide lines and labels, like an assembly diagram.
+- Parts are split into **parts to print** and **visual-only components** (things you buy or already own).
+- **Downloads:**
+  - Printable parts as **STL** files (one at a time, as one assembly, or a zip). They come out flat on the print bed, ready for a slicer.
+  - The **whole model** (every part, with colours) as **.glb** or **.obj**, for Blender, Fusion, 3D viewers, or a quick look on a phone.
 
-Both come from the same model response, so ask for changes in the Request Changes box (e.g. "use MicroPython instead" or "move the LED to GPIO 5") and the circuit and code update together. The wiring is AI-generated, so check it against the datasheets before powering anything.
+### Circuit and code
+For projects with electronics you also get a wiring diagram, a connection table, per-part pinouts and a complete starter program whose pin names match the circuit.
 
----
+The circuit can be shown as a proper schematic with **[WireFrame](https://github.com/Ed13S/WireFrame)**, a free schematic editor:
+- **Open in WireFrame** opens it as a new project you can edit and simulate.
+- **Download .wire file** saves it as a WireFrame file.
+- **Copy for WireFrame** copies it so you can paste it into WireFrame's AI Assistant.
 
-## 3D Models, Exploded View and Printable Parts
+### Saving your work
+**Save project (.spec)** downloads everything (your inputs, the plan, the 3D model data, your change history) as a single `.spec` file. **Open project (.spec)** loads it back later or on another computer.
 
-The 3D layout tab was rebuilt for clarity and accuracy:
-
-* **Real shapes, not placeholder blocks.** Each part is built from several solids (box, rounded box, plate with holes, open tray, cylinder, cone, tube, sphere, hemisphere, torus), so a dev board shows its PCB, shield can, USB port and headers, and an enclosure shows its walls and screw holes. The prompt also gives the model a table of real-world sizes for common parts.
-* **Clear rendering.** Edge outlines, soft shadows, a light studio background and a grid whose squares are labelled in millimetres. Hover for dimensions, click a part (or its label or card) to isolate it.
-* **Proper exploded view.** Parts are spaced out along the axis they install on, with dashed guide lines and leader-line labels, like a technical exploded diagram. Use the Assembled/Exploded buttons or the Spacing slider. Older specs without explode data get an automatic spread along the assembly's longest axis.
-* **Printable vs visual-only.** Below the model, parts to print are listed separately from visual-only components (bought, owned or cut from stock). Each has a thumbnail and size. Only printable parts get STL downloads, exported Z-up and flat on the print bed, as single files, as one printable assembly, or as a zip.
-* **Better controls.** Orbit, pan (right-drag or Shift-drag), zoom, touch gestures, and Iso/Front/Side/Top view buttons.
-
-Saved specs from earlier versions still load.
-
----
-
-## Send circuits to WireFrame
-
-The Circuit & pinouts tab has buttons for [Ed13S/WireFrame](https://github.com/Ed13S/WireFrame), a schematic editor:
-
-* **WireFrame schematic** (default view) shows the circuit as a real WireFrame schematic right inside the tab; **Simple wiring** switches back to the quick diagram.
-* **Open in WireFrame** opens WireFrame in a new tab and imports the circuit as a new project (real parts, pins matched by name or number, unused pins marked no-connect, checks run).
-* **Download .wire file** saves the circuit as a WireFrame file you can open with File > Open.
-* **Copy for WireFrame** copies the circuit as JSON, to paste into WireFrame's AI Assistant (Make a circuit, reply box).
-* **WireFrame address** changes where "Open" points (default `https://ed13s.github.io/WireFrame/`).
-
-The importer lives in WireFrame (`makespec.js`), so that needs to be deployed too.
+A `.spec` file is plain JSON with a different extension, just like WireFrame's `.wire` files. You can open one in any text editor. Older exports ending in `.json` still open.
 
 ---
 
-## Blueprints in the method
+## Good to know
 
-Every Procedure step now gets a blueprint-style picture made from the 3D model: the parts for that step in colour, everything built so far faded, and yellow dimension lines in millimetres. Wiring steps show the circuit diagram instead, and steps with nothing to draw (like waiting for glue) have none. At the bottom, **Finished build** has a front/top/side/isometric sheet with overall sizes and a numbered exploded drawing. Each picture has a Download PNG link.
+- **Check the AI's work.** Plans are generated by AI and can contain mistakes. Always check wiring against the datasheets before powering anything, and follow the safety notes, especially for mains voltage, batteries and heat.
+- **Your key stays with you.** It is stored in your browser's local storage and sent only to Google (or OpenRouter, if you use that). There is no MakeSpec server. Anyone using the same browser profile on the same computer can see it, so don't use MakeSpec with your key on a shared computer.
+- **Several people on one computer?** Use the *Active Account Profile* menu to keep separate keys apart.
+- **Gemini busy or rate-limited?** Add an optional [OpenRouter](https://openrouter.ai/keys) key and MakeSpec falls back to it automatically.
+- **Don't refresh while it is generating.** Leaving the page loses the request, so keep the tab open until the plan appears.
+- **Big projects take longer.** The detailed 3D model makes the AI's answer larger, so complex builds can take a couple of minutes.
+- **Use a modern browser** (recent Chrome, Edge, Firefox or Safari) with WebGL, which the 3D view needs.
+
+---
+
+## Running it yourself
+
+MakeSpec is a single `index.html` file.
+
+```bash
+git clone https://github.com/Ed13S/makespec.git
+cd makespec
+```
+
+Then open `index.html` in your browser. To publish your own copy, turn on GitHub Pages for the repository (Settings > Pages).
+
+It loads [Three.js](https://threejs.org/) and [JSZip](https://stuk.github.io/jszip/) from a CDN, so you need an internet connection.
+
+---
+
+## Feedback and ideas
+
+Found a bug or have an idea? [Open an issue](https://github.com/Ed13S/makespec/issues).
