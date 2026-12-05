@@ -423,6 +423,9 @@
     overflow: hidden;
   }
   #canvas-wrap canvas { display: block; cursor: grab; }
+  .upgrade-banner { background: #EAF2FF; border: 1px solid #9DB9E8; color: #1d3557; border-radius: 6px; padding: 10px 14px; margin-bottom: 14px; font-size: 0.9rem; }
+  .upgrade-banner ul { margin: 6px 0 8px; padding-left: 20px; }
+  .upgrade-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   .stream-banner { background: #FFF6DD; border: 1px solid #E5C766; color: #5b4a12; border-radius: 6px; padding: 8px 12px; margin-bottom: 14px; font-size: 0.88rem; }
   .timeline-bar { gap: 10px 14px; }
   .timeline-bar .tl-controls { display: none; align-items: center; gap: 6px; flex: 1; flex-wrap: wrap; min-width: 0; }
@@ -696,6 +699,10 @@
       <span class="revstamp" id="revBadge" style="display:none;">REV 0</span>
     </div>
     <div class="sheet-body">
+      <div id="upgradeBanner" class="upgrade-banner" style="display:none">
+        <div id="upgradeText"></div>
+        <div class="upgrade-actions"><button type="button" class="btn-sm" id="upgradeBtn">Add them with AI</button> <span id="upgradeStatus" class="status"></span></div>
+      </div>
       <div id="streamBanner" class="stream-banner" style="display:none" role="status"></div>
       <div id="summaryBlock" style="margin-bottom:20px;"></div>
 
@@ -1279,16 +1286,16 @@ const streamUI = {
   flush(){
     this.last = performance.now();
     const part = safePartialParse(this.latest);
-    const busyEl = this.kind === 'revise' ? els.reviseStatus : els.genStatus;
+    const busyEl = this.kind === 'revise' ? els.reviseStatus : this.kind === 'upgrade' ? document.getElementById('upgradeStatus') : els.genStatus;
     if (!part){ return; }
     const c = this.counts(part);
     const bits = [];
     if (c.parts) bits.push(`${c.parts} part${c.parts === 1 ? '' : 's'}`);
     if (c.tools) bits.push(`${c.tools} tool${c.tools === 1 ? '' : 's'}`);
     if (c.steps) bits.push(`${c.steps} step${c.steps === 1 ? '' : 's'}`);
-    const what = this.kind === 'revise' ? 'Applying revision' : 'Drafting spec';
+    const what = this.kind === 'revise' ? 'Applying revision' : this.kind === 'upgrade' ? 'Upgrading design' : 'Drafting spec';
     busyEl.innerHTML = `<span class="spinner"></span>${what}… ${bits.length ? 'written so far: ' + bits.join(', ') + '.' : 'thinking.'}`;
-    if (this.kind === 'revise') return;          // a revision replaces the whole spec, so wait for the finished one
+    if (this.kind !== 'generate') return;          // revisions and upgrades replace/extend the whole spec, so wait for the finished one
     // fill in anything missing so the half-built spec renders like a normal one
     const spec = Object.assign({ project_title: 'Drafting…', summary: '', parts: [], equipment: [], materials: [], procedure: [], safety_notes: [], open_questions: [] }, part);
     if (!this.gotFirst){ this.gotFirst = true; }
@@ -1513,6 +1520,7 @@ function renderSpec(spec, opts){
   renderDiagrams(spec.parts || [], spec.circuit);
   renderCodeTab(spec.code);
   render3D(spec.parts || []);
+  showUpgradeBanner(spec);
 }
 
 // ============================================================
@@ -2058,9 +2066,24 @@ function normalizeParts(rawParts){
       printable,
       color: isHexColor(p.color_hex) ? p.color_hex : '#8fa6b8',
       prims, instances,
-      offset: hasEx ? v3(ex) : null
+      offset: hasEx ? v3(ex) : null,
+      _placed: !!p.position_mm || rawInst.some(i => i.position_mm)
     };
   });
+}
+
+// very old designs have no positions at all, so every part would sit in the same spot:
+// lay them out in a tidy row on the workplane instead
+function autoLayoutUnplaced(parts){
+  if (!parts.length || parts.some(p => p._placed)) return;
+  const size = p => {
+    let w = 10, d = 10, h = 10;
+    p.prims.forEach(q => { w = Math.max(w, numOr(q.w, 2 * numOr(q.radius, 0)) || 0); d = Math.max(d, numOr(q.d, 2 * numOr(q.radius, 0)) || 0); h = Math.max(h, numOr(q.h, 2 * numOr(q.radius, 0)) || 0); });
+    return { w, d, h };
+  };
+  const total = parts.reduce((a, p) => a + size(p).w + 12, 0);
+  let x = -total / 2;
+  parts.forEach(p => { const z = size(p); p.instances.forEach(i => i.pos.set(x + z.w / 2, z.h / 2, 0)); x += z.w + 12; });
 }
 
 // ---------- geometry for each primitive ----------
@@ -2321,6 +2344,7 @@ function render3D(rawParts){
   disposeScene();
 
   V.parts = normalizeParts(rawParts);
+  autoLayoutUnplaced(V.parts);
   V.parts.forEach(buildPartTemplate);
 
   V.parts.forEach(p => {
@@ -3494,6 +3518,104 @@ function askNotifyPermission(){
 function notifyIfHidden(title, body){
   try { if (document.hidden && 'Notification' in window && Notification.permission === 'granted') new Notification(title, { body }); } catch(e){}
 }
+
+
+// ============================================================
+// OLDER DESIGNS: find what a saved design is missing and offer to generate it
+// ============================================================
+const ELECTRONICS_RE = /esp32|esp8266|arduino|raspberry|pico|microcontroller|led\b|sensor|resistor|capacitor|transistor|motor|servo|relay|battery|oled|lcd|display|buzzer|speaker|pcb|breadboard|module|switch|button/i;
+
+function specGaps(spec){
+  const parts = (spec.parts || []).filter(p => p && typeof p === 'object');
+  const gaps = { model: [], steps: false, circuit: false, code: false };
+  gaps.model = parts.filter(p => !(Array.isArray(p.primitives) && p.primitives.length)).map(p => p.name || 'Part');
+  const proc = spec.procedure || [];
+  gaps.steps = proc.length > 0 && parts.length > 0 && !proc.some(s => (s.focus_parts && s.focus_parts.length) || s.view || s.diagram);
+  const electronic = !!(spec.circuit || spec.code) || parts.some(p => ELECTRONICS_RE.test(`${p.name || ''} ${p.notes || ''}`));
+  gaps.circuit = electronic && !(spec.circuit && (spec.circuit.components || []).length);
+  gaps.code = electronic && !(spec.code && (spec.code.files || []).length) && parts.some(p => /esp32|esp8266|arduino|pico|raspberry|microcontroller/i.test(p.name || ''));
+  gaps.any = gaps.model.length > 0 || gaps.steps || gaps.circuit || gaps.code;
+  return gaps;
+}
+
+function showUpgradeBanner(spec){
+  const el = document.getElementById('upgradeBanner');
+  if (!el) return;
+  const g = specGaps(spec);
+  if (!g.any){ el.style.display = 'none'; return; }
+  const items = [];
+  if (g.model.length) items.push(`a detailed 3D model (${g.model.length === (spec.parts || []).length ? 'all parts are plain blocks' : g.model.length + ' part' + (g.model.length === 1 ? ' is' : 's are') + ' plain blocks'}), with exploded view and print / visual split`);
+  if (g.steps) items.push('blueprint pictures that match each step and the build timeline');
+  if (g.circuit) items.push('a circuit diagram and WireFrame schematic');
+  if (g.code) items.push('starter code');
+  document.getElementById('upgradeText').innerHTML = `<strong>This design was made with an older version of MakeSpec.</strong> It is missing:<ul>${items.map(i => `<li>${escapeHtml(i)}</li>`).join('')}</ul>The AI can add them without changing your parts list, tools or instructions.`;
+  el.style.display = '';
+}
+
+const UPGRADE_KEYS_PART = ['primitives', 'instances', 'position_mm', 'rotation_deg', 'explode_offset_mm', 'printable', 'color_hex'];
+const UPGRADE_KEYS_STEP = ['diagram', 'focus_parts', 'parts_in_view', 'view', 'exploded', 'callouts'];
+
+function mergeUpgrade(orig, ai){
+  const out = JSON.parse(JSON.stringify(orig));
+  const norm = n => String(n || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const aiParts = (ai.parts || []).slice(), used = new Set();
+  out.parts = (out.parts || []).map(p => {
+    const q = norm(p.name);
+    let i = aiParts.findIndex((a, k) => !used.has(k) && norm(a.name) === q);
+    if (i < 0) i = aiParts.findIndex((a, k) => !used.has(k) && (norm(a.name).includes(q) || q.includes(norm(a.name))) && q);
+    if (i < 0) return p;
+    used.add(i);
+    const m = { ...p };
+    UPGRADE_KEYS_PART.forEach(k => { if (aiParts[i][k] != null && !(Array.isArray(aiParts[i][k]) && !aiParts[i][k].length)) m[k] = aiParts[i][k]; });
+    if (aiParts[i].shape) m.shape = aiParts[i].shape;
+    return m;
+  });
+  // parts the AI added (an enclosure, a bracket...) come along too
+  aiParts.forEach((a, k) => { if (!used.has(k) && a && a.name) out.parts.push(a); });
+  const aiSteps = ai.procedure || [];
+  out.procedure = (out.procedure || []).map((s, i) => {
+    const a = aiSteps.find(x => x.step_number != null && x.step_number === s.step_number) || aiSteps[i];
+    if (!a) return s;
+    const m = { ...s };
+    UPGRADE_KEYS_STEP.forEach(k => { if (a[k] != null) m[k] = a[k]; });
+    return m;
+  });
+  if (!(out.circuit && (out.circuit.components || []).length) && ai.circuit && (ai.circuit.components || []).length) out.circuit = ai.circuit;
+  if (!(out.code && (out.code.files || []).length) && ai.code && (ai.code.files || []).length) out.code = ai.code;
+  return out;
+}
+
+async function upgradeDesign(){
+  const spec = state.currentSpec; if (!spec) return;
+  const g = specGaps(spec);
+  const btn = document.getElementById('upgradeBtn'), st = document.getElementById('upgradeStatus');
+  const want = [];
+  if (g.model.length) want.push('For EVERY part: primitives (a detailed multi-solid model), printable, position_mm, rotation_deg, explode_offset_mm, color_hex. Follow the modelling rules and real-world sizes.');
+  if (g.steps || g.model.length) want.push('For EVERY procedure step: diagram, focus_parts and parts_in_view (exact part names, growing as the build progresses), view, exploded and callouts.');
+  if (g.circuit) want.push('Add the circuit object (components with real pin names, connections).');
+  if (g.code) want.push('Add the code object (complete starter program whose pins match the circuit).');
+  const msg = `This is an existing build spec saved with an older version of MakeSpec. Upgrade it. Keep project_title, summary, every part's name, qty, status and notes, equipment, materials, procedure titles and descriptions, safety_notes and open_questions exactly as they are (same wording, same order). Only add what is missing:\n- ${want.join('\n- ')}\nReturn the complete spec JSON.\n\nExisting spec:\n${JSON.stringify(spec)}`;
+  btn.disabled = true; st.className = 'status'; st.textContent = '';
+  streamUI.begin('upgrade'); state.onText = streamUI.feed;
+  askNotifyPermission();
+  const saved = state.messages;
+  try {
+    state.messages = [];
+    const ai = await callAI(msg);
+    streamUI.end(); state.onText = null; streamUI.cache = {};
+    const merged = mergeUpgrade(spec, ai);
+    renderSpec(merged);
+    els.revHistory.insertAdjacentHTML('afterbegin', `<div><strong>Upgrade</strong> (${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}): added 3D model, pictures and circuit from the latest MakeSpec</div>`);
+    st.className = 'status ok'; st.textContent = 'Upgraded.';
+    notifyIfHidden('Your design is upgraded', merged.project_title || '');
+  } catch(err){
+    state.messages = saved;
+    st.className = 'status err'; st.textContent = err.message;
+  } finally {
+    streamUI.end(); state.onText = null; btn.disabled = false;
+  }
+}
+document.getElementById('upgradeBtn').addEventListener('click', upgradeDesign);
 
 function setBusy(button, statusEl, busy, busyText){
   button.disabled = busy;

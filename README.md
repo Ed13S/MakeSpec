@@ -50,6 +50,8 @@ The circuit can be shown as a proper schematic with **[WireFrame](https://github
 ### Saving your work
 **Save project (.spec)** downloads everything (your inputs, the plan, the 3D model data, your change history) as a single `.spec` file. **Open project (`.spec`)** loads it back later or on another computer.
 
+**Older designs:** projects saved with an earlier version open fine. If they are missing the detailed 3D model, step pictures, circuit or code, a banner offers **Add them with AI**. It keeps your parts list, tools and instructions exactly as they are and only adds what is missing. Designs saved without any positions are also laid out neatly in the 3D view automatically.
+
 <img width="2140" height="1484" alt="81298edbf3929075bbc1bbf44fab0210d10c037a2f8a12ff1907d7f71eba7f94" src="https://github.com/user-attachments/assets/e1ad33b9-09c4-4f20-82d5-a3f9b22a0dca" />
 <img width="1210" height="1490" alt="64039dc15bdac744f7a886c9475d1d3d00e8ca1c350da665da172aea2756fce5" src="https://github.com/user-attachments/assets/3767671d-5489-436f-aff1-8aead1dd3ecc" />
 <img width="1434" height="1486" alt="f76d785a4202eef6b384f27963c08eb763b5e1f3a6a50a0d0243a5dd1b05d761" src="https://github.com/user-attachments/assets/89a45bd6-2705-4c70-9eca-0639f1e5161c" />
