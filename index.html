@@ -1391,7 +1391,7 @@ async function callGemini(apiKey){
 }
 
 async function callOpenRouter(apiKey){
-  const model = els.openroutermodel.value.trim() || 'openrouter/auto';
+  const model = els.openroutermodel.value.trim() || 'openrouter/free';
   const messages = [
     { role: 'system', content: SYSTEM_PROMPT },
     ...state.messages.map(m => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: m.content }))
