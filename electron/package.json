@@ -1,0 +1,43 @@
+{
+ "name": "makespec",
+ "productName": "MakeSpec",
+ "version": "3.0.0",
+ "main": "main.js",
+ "license": "SEE LICENSE IN ../LICENSE",
+ "scripts": {
+  "prep": "node prep.js",
+  "start": "npm run prep && electron .",
+  "dist": "npm run prep && electron-builder --mac --publish never",
+  "release": "npm run prep && electron-builder --mac --publish always"
+ },
+ "build": {
+  "appId": "org.makespec.app",
+  "fileAssociations": [{ "ext": "spec", "name": "MakeSpec project", "role": "Editor" }],
+  "files": [
+   "icon.png",
+   "main.js",
+   "app/**"
+  ],
+  "mac": {
+   "category": "public.app-category.productivity",
+   "target": [
+    "dmg",
+    "zip"
+   ],
+   "hardenedRuntime": true,
+   "gatekeeperAssess": false
+  },
+  "publish": [{ "provider": "github", "owner": "Ed13S", "repo": "MakeSpec" }],
+  "artifactName": "MakeSpec.${ext}",
+  "icon": "icon.png",
+  "afterPack": "afterpack.js"
+ },
+ "dependencies": {
+  "jszip": "3.10.1",
+  "three": "0.128.0"
+ },
+ "devDependencies": {
+  "electron": "^33.0.0",
+  "electron-builder": "^25.0.0"
+ }
+}
