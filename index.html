@@ -3214,7 +3214,10 @@ async function tlPlay(from, to, hold){
   for (let i = from; i <= to && tl.playing === token; i++){
     await tlSetStep(i, true);
     if (tl.playing !== token) break;
-    tl.spin = true; await sleep(tl.steps[i].focus.size ? hold : hold * 0.5); tl.spin = false;
+    // long enough to read the step: about 0.3 s per word, at least 3 s, and a pause at the end
+    const st = tl.steps[i], words = String(st.description || '').split(/\s+/).filter(Boolean).length;
+    const read = (i === 0 || i === tl.steps.length - 1) ? 2500 : Math.min(14000, Math.max(hold * 2, words * 300));
+    tl.spin = true; await sleep(read); tl.spin = false;
   }
   if (tl.playing === token) tl.playing = 0;
 }
@@ -3237,11 +3240,17 @@ async function tlRecord(range){
     cx.drawImage(V.canvas, 0, 0, W, H);
     const st = tl.steps[tl.step]; if (!st) return;
     const head = (tl.step === 0 || tl.step === tl.steps.length - 1 ? '' : `STEP ${st.number}: `) + st.title;
-    const bar = 64 * sc;
-    cx.fillStyle = 'rgba(17,27,36,0.82)'; cx.fillRect(0, H - bar, W, bar);
+    cx.font = `${13 * sc}px system-ui, sans-serif`;
+    const words = String(st.description || '').split(/\s+/), lines = []; let cur = '';
+    words.forEach(w => { const t = cur ? cur + ' ' + w : w; if (cx.measureText(t).width > W - 36 * sc && cur){ lines.push(cur); cur = w; } else cur = t; });
+    if (cur) lines.push(cur);
+    const shown = lines.slice(0, 4); if (lines.length > 4) shown[3] = shown[3].replace(/.{0,3}$/, '…');
+    const bar = (36 + shown.length * 18) * sc;
+    cx.fillStyle = 'rgba(17,27,36,0.85)'; cx.fillRect(0, H - bar, W, bar);
     cx.fillStyle = '#fff'; cx.textBaseline = 'middle';
-    cx.font = `700 ${18 * sc}px system-ui, sans-serif`; cx.fillText(head.slice(0, 80), 18 * sc, H - bar * 0.66);
-    cx.font = `${13 * sc}px system-ui, sans-serif`; cx.fillStyle = '#c8d6e2'; cx.fillText((st.description || '').slice(0, 130), 18 * sc, H - bar * 0.28);
+    cx.font = `700 ${18 * sc}px system-ui, sans-serif`; cx.fillText(head.slice(0, 80), 18 * sc, H - bar + 18 * sc);
+    cx.font = `${13 * sc}px system-ui, sans-serif`; cx.fillStyle = '#c8d6e2';
+    shown.forEach((l, k) => cx.fillText(l, 18 * sc, H - bar + (40 + k * 18) * sc));
   } };
   V.dirty = true; requestRender();
   rec.start();
