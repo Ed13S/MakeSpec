@@ -433,11 +433,16 @@
   .timeline-bar #tlSlider { flex: 1 1 160px; min-width: 120px; }
   .tl-count { font-family: var(--mono); font-size: 0.78rem; color: var(--ink-soft); min-width: 3.4em; text-align: center; }
   .tl-dim .explode-control, .tl-dim #viewModeToggle { opacity: 0.4; pointer-events: none; }
-  #tl-caption { position: absolute; left: 10px; right: 10px; bottom: 10px; background: rgba(17,27,36,0.84); color: #fff; border-radius: 8px; padding: 10px 14px; pointer-events: none; max-height: 45%; overflow: auto; }
+  #tl-caption { position: absolute; left: 10px; right: 10px; bottom: 10px; background: rgba(17,27,36,0.84); color: #fff; border-radius: 8px; padding: 10px 14px; pointer-events: auto; cursor: pointer; max-height: 24%; overflow: auto; font-size: 0.8rem; }
+  #tl-caption .tl-cap-body { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  #tl-caption.open .tl-cap-body { display: block; }
+  #tl-caption ul { display: none; }
+  #tl-caption.open { max-height: 50%; }
+  #tl-caption.open ul { display: block; }
   .tl-cap-head { font-weight: 700; font-size: 0.95rem; }
   .tl-cap-head span { font-family: var(--mono); font-size: 0.75rem; font-weight: 400; color: #9cc7f0; margin-left: 8px; }
   .tl-demo-hint { font-size: 0.78rem; color: #ffb066; margin-top: 4px; }
-  .tl-cap-body { font-size: 0.85rem; color: #d6e2ee; margin-top: 3px; }
+  .tl-cap-body { font-size: 0.8rem; color: #d6e2ee; margin-top: 3px; }
   #tl-caption ul { margin: 6px 0 0; padding-left: 18px; font-size: 0.8rem; color: #9cc7f0; }
   #canvas-wrap canvas:active { cursor: grabbing; }
   .canvas-fallback { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 24px; color: var(--ink-soft); font-family: var(--mono); font-size: 0.85rem; }
@@ -2465,7 +2470,7 @@ function buildLabels(){
 }
 
 function updateLabels(){
-  if (!V.labelsOn || (V.tl.on && V.demo.items.some(it => it.kind !== 'auto'))){ V.labelLayer.style.display = 'none'; return; }
+  if (!V.labelsOn || V.tl.on){ V.labelLayer.style.display = 'none'; return; }
   V.labelLayer.style.display = '';
   const W = V.w, H = V.h;
   if (!W || !H) return;
@@ -3132,6 +3137,10 @@ function buildTimelineSteps(spec){
     }
     built = acc;
   }
+  // steps after the last one that adds a part (testing, flying, trimming) show the whole finished model
+  let lastAdd = 0; steps.forEach((st, i) => { if (st.focus && st.focus.size) lastAdd = i; });
+  const everyPart = new Set(V.parts.map(p => p.index));
+  for (let i = lastAdd + 1; i < steps.length; i++) steps[i].built = new Set(everyPart);
   steps.push({ title: 'Finished', description: 'Everything is in place.', focus: new Set(), built: new Set(V.parts.map(p => p.index)), callouts: [], number: '✓' });
   return steps;
 }
@@ -3145,6 +3154,15 @@ function tlSetStep(i, animate){
   tl.prog = (animate && st.focus.size && !reducedMotion()) ? 0 : 1;
   tl.anim = null;
   demoBuild(st);
+  if (animate && V.inited && !(st.demo && st.demo.length) && st.built.size){
+    const b = new THREE.Box3();
+    V.parts.forEach(q => { if (st.built.has(q.index)) q.insts.forEach(i => b.union(q.bbox.clone().applyMatrix4(instMatrix(i, null, 0)))); });
+    if (!b.isEmpty()){
+      const vfov = V.camera.fov * Math.PI / 180, hfov = 2 * Math.atan(Math.tan(vfov / 2) * (V.camera.aspect || 1.6));
+      const r = Math.max(b.getSize(new THREE.Vector3()).length() / 2, 15);
+      animateTo({ explode: 0, target: b.getCenter(new THREE.Vector3()), radius: r * 0.92 / Math.sin(Math.min(vfov, hfov) / 2) * 1.25 }, 900);
+    }
+  }
   if (animate && st.demo && st.demo.length && V.inited){
     const f = fitFor(0), pts = [];
     st.demo.forEach(a => { if (a && a.part) pts.push(demoPoint(a.part, a.anchor, a.offset_mm)); if (a && a.to_part) pts.push(demoPoint(a.to_part, a.to_anchor, a.to_offset_mm)); });
@@ -3214,7 +3232,10 @@ async function tlPlay(from, to, hold){
   for (let i = from; i <= to && tl.playing === token; i++){
     await tlSetStep(i, true);
     if (tl.playing !== token) break;
-    tl.spin = true; await sleep(tl.steps[i].focus.size ? hold : hold * 0.5); tl.spin = false;
+    // long enough to read the step: about 0.3 s per word, at least 3 s, and a pause at the end
+    const st = tl.steps[i], words = String(st.description || '').split(/\s+/).filter(Boolean).length;
+    const read = (i === 0 || i === tl.steps.length - 1) ? 2500 : Math.min(14000, Math.max(hold * 2, words * 300));
+    tl.spin = true; await sleep(read); tl.spin = false;
   }
   if (tl.playing === token) tl.playing = 0;
 }
@@ -3237,11 +3258,17 @@ async function tlRecord(range){
     cx.drawImage(V.canvas, 0, 0, W, H);
     const st = tl.steps[tl.step]; if (!st) return;
     const head = (tl.step === 0 || tl.step === tl.steps.length - 1 ? '' : `STEP ${st.number}: `) + st.title;
-    const bar = 64 * sc;
-    cx.fillStyle = 'rgba(17,27,36,0.82)'; cx.fillRect(0, H - bar, W, bar);
+    cx.font = `${13 * sc}px system-ui, sans-serif`;
+    const words = String(st.description || '').split(/\s+/), lines = []; let cur = '';
+    words.forEach(w => { const t = cur ? cur + ' ' + w : w; if (cx.measureText(t).width > W - 36 * sc && cur){ lines.push(cur); cur = w; } else cur = t; });
+    if (cur) lines.push(cur);
+    const shown = lines.slice(0, 4); if (lines.length > 4) shown[3] = shown[3].replace(/.{0,3}$/, '…');
+    const bar = (36 + shown.length * 18) * sc;
+    cx.fillStyle = 'rgba(17,27,36,0.85)'; cx.fillRect(0, H - bar, W, bar);
     cx.fillStyle = '#fff'; cx.textBaseline = 'middle';
-    cx.font = `700 ${18 * sc}px system-ui, sans-serif`; cx.fillText(head.slice(0, 80), 18 * sc, H - bar * 0.66);
-    cx.font = `${13 * sc}px system-ui, sans-serif`; cx.fillStyle = '#c8d6e2'; cx.fillText((st.description || '').slice(0, 130), 18 * sc, H - bar * 0.28);
+    cx.font = `700 ${18 * sc}px system-ui, sans-serif`; cx.fillText(head.slice(0, 80), 18 * sc, H - bar + 18 * sc);
+    cx.font = `${13 * sc}px system-ui, sans-serif`; cx.fillStyle = '#c8d6e2';
+    shown.forEach((l, k) => cx.fillText(l, 18 * sc, H - bar + (40 + k * 18) * sc));
   } };
   V.dirty = true; requestRender();
   rec.start();
@@ -3259,6 +3286,8 @@ async function tlRecord(range){
 
 (function bindTimeline(){
   const $ = id => document.getElementById(id);
+  $('tl-caption').addEventListener('click', e => e.currentTarget.classList.toggle('open'));
+  $('tl-caption').title = 'Click to show or hide the full text';
   document.querySelectorAll('#modelModeToggle .viewmode-btn').forEach(b => b.addEventListener('click', () => { tlStop(); tlSetMode(b.dataset.model === 'timeline'); }));
   $('tlSlider').addEventListener('input', e => { tlStop(); tlSetStep(Number(e.target.value), true); });
   $('tlPrev').addEventListener('click', () => { tlStop(); tlSetStep(V.tl.step - 1, true); });
