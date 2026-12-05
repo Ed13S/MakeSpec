@@ -423,6 +423,18 @@
     overflow: hidden;
   }
   #canvas-wrap canvas { display: block; cursor: grab; }
+  .stream-banner { background: #FFF6DD; border: 1px solid #E5C766; color: #5b4a12; border-radius: 6px; padding: 8px 12px; margin-bottom: 14px; font-size: 0.88rem; }
+  .timeline-bar { gap: 10px 14px; }
+  .timeline-bar .tl-controls { display: none; align-items: center; gap: 6px; flex: 1; flex-wrap: wrap; min-width: 0; }
+  .timeline-bar.tl-on .tl-controls { display: flex; }
+  .timeline-bar #tlSlider { flex: 1 1 160px; min-width: 120px; }
+  .tl-count { font-family: var(--mono); font-size: 0.78rem; color: var(--ink-soft); min-width: 3.4em; text-align: center; }
+  .tl-dim .explode-control, .tl-dim #viewModeToggle { opacity: 0.4; pointer-events: none; }
+  #tl-caption { position: absolute; left: 10px; right: 10px; bottom: 10px; background: rgba(17,27,36,0.84); color: #fff; border-radius: 8px; padding: 10px 14px; pointer-events: none; max-height: 45%; overflow: auto; }
+  .tl-cap-head { font-weight: 700; font-size: 0.95rem; }
+  .tl-cap-head span { font-family: var(--mono); font-size: 0.75rem; font-weight: 400; color: #9cc7f0; margin-left: 8px; }
+  .tl-cap-body { font-size: 0.85rem; color: #d6e2ee; margin-top: 3px; }
+  #tl-caption ul { margin: 6px 0 0; padding-left: 18px; font-size: 0.8rem; color: #9cc7f0; }
   #canvas-wrap canvas:active { cursor: grabbing; }
   .canvas-fallback { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 24px; color: var(--ink-soft); font-family: var(--mono); font-size: 0.85rem; }
   #label-layer { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
@@ -684,6 +696,7 @@
       <span class="revstamp" id="revBadge" style="display:none;">REV 0</span>
     </div>
     <div class="sheet-body">
+      <div id="streamBanner" class="stream-banner" style="display:none" role="status"></div>
       <div id="summaryBlock" style="margin-bottom:20px;"></div>
 
       <div class="tabs" id="tabs">
@@ -702,7 +715,23 @@
       <div class="tabpanel" id="panel-materials"></div>
       <div class="tabpanel" id="panel-procedure"></div>
       <div class="tabpanel" id="panel-preview">
-        <div class="preview-toolbar">
+        <div class="preview-toolbar timeline-bar" id="timelineBar" hidden>
+          <div class="viewmode-toggle" id="modelModeToggle">
+            <button type="button" class="viewmode-btn active" data-model="model">3D model</button>
+            <button type="button" class="viewmode-btn" data-model="timeline">Build timeline</button>
+          </div>
+          <div class="tl-controls">
+            <button type="button" class="btn-sm" id="tlPrev" aria-label="Previous step">‹</button>
+            <input type="range" id="tlSlider" min="0" max="1" value="0" aria-label="Build step">
+            <button type="button" class="btn-sm" id="tlNext" aria-label="Next step">›</button>
+            <span id="tlCount" class="tl-count">0 / 0</span>
+            <button type="button" class="btn-sm" id="tlPlayStep" title="Replay this step">▶ Step</button>
+            <button type="button" class="btn-sm" id="tlPlayAll" title="Play the whole build">▶ Play all</button>
+            <button type="button" class="btn-sm" id="tlRecStep" title="Save this step as a video (.webm)">● Video: step</button>
+            <button type="button" class="btn-sm" id="tlRecAll" title="Save the whole build as a video (.webm)">● Video: all steps</button>
+          </div>
+        </div>
+        <div class="preview-toolbar" id="preview-toolbar-main">
           <div class="viewmode-toggle" id="viewModeToggle">
             <button type="button" class="viewmode-btn active" data-mode="assembled">Assembled</button>
             <button type="button" class="viewmode-btn" data-mode="exploded">Exploded</button>
@@ -733,6 +762,7 @@
           <div id="label-layer"><svg id="label-lines" xmlns="http://www.w3.org/2000/svg"></svg></div>
           <div class="part-tooltip" id="partTooltip"></div>
           <div id="part-info"></div>
+          <div id="tl-caption" style="display:none"></div>
         </div>
         <div id="part-hint">Drag to orbit · right-drag or Shift-drag to pan · scroll to zoom · double-click to reset · click a part, its label or its card to isolate it. Parts are built from simple solids sized from the AI's stated dimensions, so it is good for checking fit and layout, but it is not an engineered CAD model.</div>
         <div id="part-sections"></div>
@@ -1008,6 +1038,7 @@ function buildInitialPrompt(){
 // ============================================================
 const SPEC_RESPONSE_SCHEMA = {
   type: "object",
+  propertyOrdering: ["project_title", "summary", "assumptions", "parts", "equipment", "materials", "procedure", "circuit", "code", "safety_notes", "open_questions"],
   properties: {
     project_title: { type: "string" },
     summary: { type: "string" },
@@ -1183,6 +1214,98 @@ const SPEC_RESPONSE_SCHEMA = {
   required: ["project_title", "summary", "parts", "equipment", "materials", "procedure"]
 };
 
+
+// ============================================================
+// STREAMING: parts of the spec appear while the AI is still writing it
+// ============================================================
+// Cuts the half-written JSON back to the last complete top-level value or complete array item
+// and closes the brackets, so everything that is finished can be shown straight away.
+function safePartialParse(text){
+  let s = String(text || '').trim().replace(/^```json\s*/i, '');
+  const start = s.indexOf('{'); if (start < 0) return null;
+  s = s.slice(start);
+  let inStr = false, esc = false, lastSafe = -1, closers = '';
+  const stack = [];
+  for (let i = 0; i < s.length; i++){
+    const ch = s[i];
+    if (inStr){ if (esc) esc = false; else if (ch === '\\') esc = true; else if (ch === '"') inStr = false; continue; }
+    if (ch === '"'){ inStr = true; continue; }
+    if (ch === '{' || ch === '[') stack.push(ch);
+    else if (ch === '}' || ch === ']'){
+      stack.pop();
+      if (stack.length === 0){ lastSafe = i + 1; closers = ''; }
+      else if (stack.length === 1){ lastSafe = i + 1; closers = '}'; }
+      else if (stack.length === 2 && stack[1] === '['){ lastSafe = i + 1; closers = ']}'; }
+    } else if (ch === ','){
+      if (stack.length === 1){ lastSafe = i; closers = '}'; }
+      else if (stack.length === 2 && stack[1] === '['){ lastSafe = i; closers = ']}'; }
+    }
+  }
+  if (lastSafe < 0) return null;
+  try { return JSON.parse(s.slice(0, lastSafe) + closers); } catch(e){ return null; }
+}
+
+async function readSSE(res, onData){
+  const reader = res.body.getReader(), dec = new TextDecoder();
+  let buf = '';
+  for (;;){
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let nl;
+    while ((nl = buf.indexOf('\n')) >= 0){
+      const line = buf.slice(0, nl).trim(); buf = buf.slice(nl + 1);
+      if (!line.startsWith('data:')) continue;
+      const d = line.slice(5).trim();
+      if (!d || d === '[DONE]') continue;
+      let obj; try { obj = JSON.parse(d); } catch(e){ continue; }
+      onData(obj);
+    }
+  }
+}
+
+const streamUI = {
+  cache: {}, latest: '', timer: 0, last: 0, kind: null,
+  begin(kind){ this.cache = {}; this.latest = ''; this.kind = kind; this.last = 0; this.gotFirst = false; },
+  feed(text){
+    streamUI.latest = text;
+    if (streamUI.timer) return;
+    const wait = Math.max(0, 700 - (performance.now() - streamUI.last));
+    streamUI.timer = setTimeout(() => { streamUI.timer = 0; streamUI.flush(); }, wait);
+  },
+  counts(part){
+    return { parts: (part.parts || []).length, steps: (part.procedure || []).length, tools: (part.equipment || []).length };
+  },
+  flush(){
+    this.last = performance.now();
+    const part = safePartialParse(this.latest);
+    const busyEl = this.kind === 'revise' ? els.reviseStatus : els.genStatus;
+    if (!part){ return; }
+    const c = this.counts(part);
+    const bits = [];
+    if (c.parts) bits.push(`${c.parts} part${c.parts === 1 ? '' : 's'}`);
+    if (c.tools) bits.push(`${c.tools} tool${c.tools === 1 ? '' : 's'}`);
+    if (c.steps) bits.push(`${c.steps} step${c.steps === 1 ? '' : 's'}`);
+    const what = this.kind === 'revise' ? 'Applying revision' : 'Drafting spec';
+    busyEl.innerHTML = `<span class="spinner"></span>${what}… ${bits.length ? 'written so far: ' + bits.join(', ') + '.' : 'thinking.'}`;
+    if (this.kind === 'revise') return;          // a revision replaces the whole spec, so wait for the finished one
+    // fill in anything missing so the half-built spec renders like a normal one
+    const spec = Object.assign({ project_title: 'Drafting…', summary: '', parts: [], equipment: [], materials: [], procedure: [], safety_notes: [], open_questions: [] }, part);
+    if (!this.gotFirst){ this.gotFirst = true; }
+    try {
+      renderSpec(spec, { streaming: true });
+      document.getElementById('streamBanner').style.display = '';
+      document.getElementById('streamBanner').textContent = `Still generating: ${bits.join(', ') || 'getting started'} so far. You can read and rotate what is here while the rest arrives.`;
+      if (!this.scrolled && (c.parts || spec.summary)){ this.scrolled = true; els.outputSheet.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+    } catch(e){ console.warn('Progressive render failed:', e); }
+  },
+  end(){
+    if (this.timer){ clearTimeout(this.timer); this.timer = 0; }
+    const b = document.getElementById('streamBanner'); if (b) b.style.display = 'none';
+    this.scrolled = false;
+  }
+};
+
 async function callAI(userMessage){
   const geminiKey = els.apikey.value.trim();
   const openrouterKey = els.openrouterkey.value.trim();
@@ -1228,22 +1351,13 @@ async function callGemini(apiKey){
     parts: [{ text: msg.content }]
   }));
 
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`;
-
-  const res = await fetch(url, {
+  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse&key=${apiKey}`, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json'
-    },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       contents: contents,
-      systemInstruction: {
-        parts: [{ text: SYSTEM_PROMPT }]
-      },
-      generationConfig: {
-        responseMimeType: "application/json",
-        responseSchema: SPEC_RESPONSE_SCHEMA
-      }
+      systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+      generationConfig: { responseMimeType: "application/json", responseSchema: SPEC_RESPONSE_SCHEMA }
     })
   });
 
@@ -1254,17 +1368,19 @@ async function callGemini(apiKey){
     throw new Error(msg);
   }
 
-  const data = await res.json();
-  const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
-  state.messages.push({ role: 'assistant', content: rawText });
+  let rawText = '', streamErr = null;
+  const take = d => {
+    if (d.error){ streamErr = d.error.message || 'Gemini stream error'; return; }
+    const t = (d.candidates?.[0]?.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join('');
+    if (t){ rawText += t; if (state.onText) state.onText(rawText); }
+  };
+  if (res.body && res.body.getReader) await readSSE(res, take);
+  else { const txt = await res.text(); txt.split('\n').forEach(l => { if (l.startsWith('data:')) { try { take(JSON.parse(l.slice(5))); } catch(e){} } }); }
+  if (streamErr) throw new Error(streamErr);
 
-  let json;
-  try {
-    json = JSON.parse(rawText.trim());
-  } catch(e){
-    throw new Error('Gemini returned something that was not valid JSON.');
-  }
-  return json;
+  state.messages.push({ role: 'assistant', content: rawText });
+  try { return JSON.parse(rawText.trim()); }
+  catch(e){ throw new Error('Gemini returned something that was not valid JSON (the reply may have been cut off). Try again.'); }
 }
 
 async function callOpenRouter(apiKey){
@@ -1285,7 +1401,8 @@ async function callOpenRouter(apiKey){
     body: JSON.stringify({
       model,
       messages,
-      response_format: { type: 'json_object' }
+      response_format: { type: 'json_object' },
+      stream: true
     })
   });
 
@@ -1296,8 +1413,13 @@ async function callOpenRouter(apiKey){
     throw new Error(msg);
   }
 
-  const data = await res.json();
-  const rawText = data.choices?.[0]?.message?.content || '';
+  let rawText = '';
+  if (res.body && res.body.getReader){
+    await readSSE(res, d => { const t = d.choices?.[0]?.delta?.content; if (t){ rawText += t; if (state.onText) state.onText(rawText); } });
+  } else {
+    const data = await res.json();
+    rawText = data.choices?.[0]?.message?.content || '';
+  }
   state.messages.push({ role: 'assistant', content: rawText });
 
   const cleaned = rawText.trim().replace(/^```json\s*/i, '').replace(/^```\s*/, '').replace(/```\s*$/, '');
@@ -1317,7 +1439,8 @@ function escapeHtml(str){
   return (str ?? '').toString().replace(/[&<>"']/g, s => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]));
 }
 
-function renderSpec(spec){
+function renderSpec(spec, opts){
+  opts = opts || {};
   state.currentSpec = spec;
   els.emptyState.style.display = 'none';
   els.outputSheet.style.display = '';
@@ -1378,6 +1501,15 @@ function renderSpec(spec){
     <ul class="notice-list questions">${questions || '<li>None.</li>'}</ul>
   `;
 
+  if (opts.streaming){
+    // only redo the expensive parts when their own data actually changed
+    const key = (k, v) => { const j = JSON.stringify(v ?? null); if (streamUI.cache[k] === j) return false; streamUI.cache[k] = j; return true; };
+    if (key('circuit', spec.circuit)) renderDiagrams(spec.parts || [], spec.circuit);
+    if (key('code', spec.code)) renderCodeTab(spec.code);
+    if (key('parts', (spec.parts || []).length)) { V.streaming = true; try { render3D(spec.parts || []); } finally { V.streaming = false; } }
+    else if (key('proc', (spec.procedure || []).length) && V.tl.on) tlRefresh();
+    return;
+  }
   renderDiagrams(spec.parts || [], spec.circuit);
   renderCodeTab(spec.code);
   render3D(spec.parts || []);
@@ -1883,8 +2015,12 @@ const V = {
   theta: 0.75, phi: 1.08, radius: 300, target: null, R: 100, minR: 20, maxR: 2000,
   explode: 0, mode: 'assembled', labelsOn: true,
   selected: -1, hovered: -1, hidden: new Set(),
-  dirty: false, raf: 0, anim: null, w: 0, h: 0, pendingFit: false, assembledBox: null, gridStep: 10
+  dirty: false, raf: 0, anim: null, w: 0, h: 0, pendingFit: false, assembledBox: null, gridStep: 10,
+  streaming: false, rec: null,
+  // build timeline: on = showing the model as it stands after step `step`
+  tl: { on: false, steps: null, step: 0, built: new Set(), focus: new Set(), prog: 1, anim: null, spin: false }
 };
+function partHidden(p){ return V.hidden.has(p.index) || (V.tl.on && !V.tl.built.has(p.index)); }
 
 const reducedMotion = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -2198,7 +2334,7 @@ function render3D(rawParts){
   });
 
   fillFallbackOffsets();
-  try { if (state.currentSpec) renderStepDiagrams(state.currentSpec); } catch(e){ console.warn('Step pictures failed:', e); }
+  try { if (state.currentSpec && !V.streaming) renderStepDiagrams(state.currentSpec); } catch(e){ console.warn('Step pictures failed:', e); }
 
   const asm = unionBox(0, true);
   V.assembledBox = asm;
@@ -2220,7 +2356,7 @@ function render3D(rawParts){
 
   buildLabels();
   buildGroundAndLights();
-  makeThumbnails(V.parts);
+  if (!V.streaming) makeThumbnails(V.parts);
   renderPartSections();
   updateSizeReadout();
   applyHighlight();
@@ -2228,6 +2364,7 @@ function render3D(rawParts){
   applyExplosion();
   applyFitNow();
   updateInfoPanel();
+  tlRefresh();
 }
 
 function buildGroundAndLights(){
@@ -2293,7 +2430,7 @@ function updateLabels(){
   V.parts.forEach(p => {
     const el = p.labelEl;
     if (!el) return;
-    if (V.hidden.has(p.index)){ el.style.display = 'none'; return; }
+    if (partHidden(p)){ el.style.display = 'none'; return; }
     const c = p.insts[0].centerNow.clone().project(V.camera);
     if (c.z > 1 || c.z < -1){ el.style.display = 'none'; return; }
     el.style.display = '';
@@ -2327,18 +2464,18 @@ function updateLabels(){
 function applyHighlight(){
   V.pickables = [];
   V.parts.forEach(p => {
-    const hidden = V.hidden.has(p.index);
+    const hidden = partHidden(p);
     const ghost = !hidden && V.selected >= 0 && V.selected !== p.index;
     const selected = V.selected === p.index, hover = V.hovered === p.index;
     p.insts.forEach(i => {
       i.group.visible = !hidden;
-      if (i.line) i.line.visible = !hidden && V.explode > 0.02;
+      if (i.line) i.line.visible = !hidden && (V.tl.on ? 1 - V.tl.prog : V.explode) > 0.02;
     });
     p.materials.forEach(m => {
       if (m.transparent !== ghost){ m.transparent = ghost; m.needsUpdate = true; }
       m.opacity = ghost ? 0.13 : 1;
       m.depthWrite = !ghost;
-      m.emissive.setHex(selected ? 0x6b3a0c : (hover ? 0x2d3b47 : 0x000000));
+      m.emissive.setHex(selected ? 0x6b3a0c : (V.tl.on && V.tl.focus.has(p.index) ? 0x173f7a : (hover ? 0x2d3b47 : 0x000000)));
     });
     p.edgeMat.opacity = ghost ? 0.1 : 0.62;
     if (p.labelEl){
@@ -2396,8 +2533,9 @@ function updateInfoPanel(){
 
 // ---------- explosion + camera ----------
 function applyExplosion(){
-  const t = V.explode;
   V.parts.forEach(p => {
+    // in the build timeline only the parts added by the current step fly in; everything else sits assembled
+    const t = V.tl.on ? (V.tl.focus.has(p.index) ? 1 - V.tl.prog : 0) : V.explode;
     p.insts.forEach(i => {
       const m = instMatrix(i, p.offset, t);
       m.decompose(i.group.position, i.group.quaternion, i.group.scale);
@@ -2409,7 +2547,7 @@ function applyExplosion(){
         arr[3] = i.centerNow.x; arr[4] = i.centerNow.y; arr[5] = i.centerNow.z;
         i.line.geometry.attributes.position.needsUpdate = true;
         i.line.computeLineDistances();
-        i.line.visible = !V.hidden.has(p.index) && t > 0.02;
+        i.line.visible = !partHidden(p) && t > 0.02;
       }
     });
   });
@@ -2495,14 +2633,24 @@ function tick(now){
     syncControls();
     V.dirty = true;
   }
+  const tl = V.tl;
+  if (tl.anim){
+    const a = tl.anim, k = Math.min(1, (now - a.t0) / a.dur);
+    tl.prog = 1 - Math.pow(1 - k, 3);
+    if (k >= 1){ const done = a.done; tl.anim = null; tl.prog = 1; if (done) done(); } else animating = true;
+    V.dirty = true;
+  }
+  if (tl.spin){ V.theta += 0.006; animating = true; V.dirty = true; }
+  if (V.rec) V.dirty = true;
   if (V.dirty){
     V.dirty = false;
     applyExplosion();
     updateCamera();
     V.renderer.render(V.scene, V.camera);
     updateLabels();
+    if (V.rec) V.rec.draw();
   }
-  if ((animating || V.dirty) && !V.raf) V.raf = requestAnimationFrame(tick);
+  if ((animating || V.dirty || V.rec) && !V.raf) V.raf = requestAnimationFrame(tick);
 }
 
 function onResize(){
@@ -2906,6 +3054,163 @@ function renderStepDiagrams(spec){
   r.dispose(); if (r.forceContextLoss) r.forceContextLoss();
 }
 
+// ============================================================
+// BUILD TIMELINE: drag the slider and the model is built up one step at a time
+// ============================================================
+function buildTimelineSteps(spec){
+  const steps = [{ title: 'Start', description: 'Empty workplane. Drag the slider to build the project step by step.', focus: new Set(), built: new Set(), callouts: [] }];
+  let built = new Set();
+  (spec.procedure || []).forEach((s, i) => {
+    const text = `${s.title || ''} ${s.description || ''}`;
+    let focus = String(s.diagram || '').toLowerCase() === 'none' ? new Set() : bpMatchParts(s.focus_parts);
+    if (!focus.size && String(s.diagram || '').toLowerCase() !== 'none') focus = bpGuessParts(text);
+    const next = new Set(built);
+    focus.forEach(x => next.add(x)); bpMatchParts(s.parts_in_view).forEach(x => next.add(x));
+    // a part that was already there is not "new" again
+    const fresh = new Set([...focus].filter(x => !built.has(x)));
+    built = next;
+    steps.push({ title: s.title || `Step ${i + 1}`, description: s.description || '', est_time: s.est_time, callouts: Array.isArray(s.callouts) ? s.callouts.filter(Boolean) : [], focus: fresh, built: new Set(built), number: s.step_number ?? i + 1, view: s.view });
+  });
+  // the AI did not name parts anywhere: spread the parts across the steps in order so the slider still builds something
+  if (!built.size && steps.length > 1){
+    const n = steps.length - 1, per = Math.ceil(V.parts.length / n); let acc = new Set();
+    for (let i = 1; i <= n; i++){
+      const slice = V.parts.slice((i - 1) * per, i * per).map(p => p.index);
+      slice.forEach(x => acc.add(x));
+      steps[i].focus = new Set(slice); steps[i].built = new Set(acc);
+    }
+    built = acc;
+  }
+  steps.push({ title: 'Finished', description: 'Everything is in place.', focus: new Set(), built: new Set(V.parts.map(p => p.index)), callouts: [], number: '✓' });
+  return steps;
+}
+
+function tlSetStep(i, animate){
+  const tl = V.tl;
+  if (!tl.steps) return;
+  i = clamp(Math.round(i), 0, tl.steps.length - 1);
+  const st = tl.steps[i];
+  tl.step = i; tl.built = st.built; tl.focus = st.focus;
+  tl.prog = (animate && st.focus.size && !reducedMotion()) ? 0 : 1;
+  tl.anim = null;
+  if (tl.prog === 0) return new Promise(res => { tl.anim = { t0: performance.now(), dur: 1300, done: res }; tlSync(); applyHighlight(); requestRender(); });
+  tlSync(); applyHighlight(); requestRender();
+  return Promise.resolve();
+}
+
+function tlSync(){
+  const tl = V.tl, bar = document.getElementById('timelineBar');
+  if (!bar) return;
+  bar.classList.toggle('tl-on', tl.on);
+  document.querySelectorAll('#modelModeToggle .viewmode-btn').forEach(b => b.classList.toggle('active', (b.dataset.model === 'timeline') === tl.on));
+  document.getElementById('preview-toolbar-main')?.classList.toggle('tl-dim', tl.on);
+  const cap = document.getElementById('tl-caption');
+  if (!tl.on || !tl.steps){ if (cap) cap.style.display = 'none'; return; }
+  const st = tl.steps[tl.step], last = tl.steps.length - 1;
+  const slider = document.getElementById('tlSlider');
+  slider.max = String(last); slider.value = String(tl.step);
+  document.getElementById('tlCount').textContent = `${tl.step} / ${last}`;
+  if (cap){
+    cap.style.display = '';
+    cap.innerHTML = `<div class="tl-cap-head">${tl.step === 0 || tl.step === last ? '' : 'STEP ' + escapeHtml(st.number) + ' · '}${escapeHtml(st.title)}${st.est_time ? ` <span>${escapeHtml(st.est_time)}</span>` : ''}</div>`
+      + `<div class="tl-cap-body">${escapeHtml(st.description)}</div>`
+      + (st.callouts && st.callouts.length ? `<ul>${st.callouts.map(c => `<li>${escapeHtml(c)}</li>`).join('')}</ul>` : '');
+  }
+}
+
+function tlRefresh(){
+  const tl = V.tl;
+  tl.steps = null; tl.anim = null;
+  const bar = document.getElementById('timelineBar');
+  if (bar) bar.hidden = !V.parts.length;
+  if (!tl.on){ tl.built = new Set(); tl.focus = new Set(); tl.prog = 1; return; }
+  if (state.currentSpec) tl.steps = buildTimelineSteps(state.currentSpec);
+  const keep = Math.min(tl.step, tl.steps ? tl.steps.length - 1 : 0);
+  tlSetStep(keep, false);
+}
+
+function tlSetMode(on){
+  const tl = V.tl;
+  if (on === tl.on) return;
+  tl.on = on;
+  tl.spin = false;
+  if (on){
+    if (!tl.steps && state.currentSpec) tl.steps = buildTimelineSteps(state.currentSpec);
+    tlSetStep(tl.steps ? tl.steps.length - 1 : 0, false);
+  } else {
+    tl.built = new Set(); tl.focus = new Set(); tl.prog = 1; tl.anim = null;
+    tlSync(); applyHighlight(); requestRender();
+  }
+}
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+// plays steps from..to: each step's new parts fly in, then a slow turn so the 3D shape is clear
+async function tlPlay(from, to, hold){
+  const tl = V.tl; if (!tl.steps) return;
+  tl.playing = (tl.playing || 0) + 1; const token = tl.playing;
+  for (let i = from; i <= to && tl.playing === token; i++){
+    await tlSetStep(i, true);
+    if (tl.playing !== token) break;
+    tl.spin = true; await sleep(tl.steps[i].focus.size ? hold : hold * 0.5); tl.spin = false;
+  }
+  if (tl.playing === token) tl.playing = 0;
+}
+function tlStop(){ V.tl.playing = (V.tl.playing || 0) + 1; V.tl.spin = false; }
+
+async function tlRecord(range){
+  const tl = V.tl;
+  if (!window.MediaRecorder || !V.canvas.captureStream){ alert('Your browser cannot record video from the 3D view. Try a recent Chrome, Edge or Firefox.'); return; }
+  if (V.rec || !tl.steps) return;
+  const mime = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find(m => MediaRecorder.isTypeSupported(m));
+  if (!mime){ alert('Your browser cannot record WebM video.'); return; }
+  const W = V.canvas.width, H = V.canvas.height;
+  const comp = document.createElement('canvas'); comp.width = W; comp.height = H;
+  const cx = comp.getContext('2d');
+  const rec = new MediaRecorder(comp.captureStream(30), { mimeType: mime, videoBitsPerSecond: 6e6 });
+  const chunks = []; rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+  const done = new Promise(r => { rec.onstop = r; });
+  const sc = W / Math.max(V.w, 1);
+  V.rec = { draw(){
+    cx.drawImage(V.canvas, 0, 0, W, H);
+    const st = tl.steps[tl.step]; if (!st) return;
+    const head = (tl.step === 0 || tl.step === tl.steps.length - 1 ? '' : `STEP ${st.number}: `) + st.title;
+    const bar = 64 * sc;
+    cx.fillStyle = 'rgba(17,27,36,0.82)'; cx.fillRect(0, H - bar, W, bar);
+    cx.fillStyle = '#fff'; cx.textBaseline = 'middle';
+    cx.font = `700 ${18 * sc}px system-ui, sans-serif`; cx.fillText(head.slice(0, 80), 18 * sc, H - bar * 0.66);
+    cx.font = `${13 * sc}px system-ui, sans-serif`; cx.fillStyle = '#c8d6e2'; cx.fillText((st.description || '').slice(0, 130), 18 * sc, H - bar * 0.28);
+  } };
+  V.dirty = true; requestRender();
+  rec.start();
+  const last = tl.steps.length - 1;
+  if (range === 'step'){ const i = tl.step; await tlSetStep(Math.max(i - 0, 0), true); tl.spin = true; await sleep(2200); tl.spin = false; }
+  else await tlPlay(0, last, 1500);
+  await sleep(400);
+  rec.stop(); await done; V.rec = null;
+  const blob = new Blob(chunks, { type: 'video/webm' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = `${specSlug()}_${range === 'step' ? 'step_' + tl.step : 'build'}.webm`;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  return blob;
+}
+
+(function bindTimeline(){
+  const $ = id => document.getElementById(id);
+  document.querySelectorAll('#modelModeToggle .viewmode-btn').forEach(b => b.addEventListener('click', () => { tlStop(); tlSetMode(b.dataset.model === 'timeline'); }));
+  $('tlSlider').addEventListener('input', e => { tlStop(); tlSetStep(Number(e.target.value), true); });
+  $('tlPrev').addEventListener('click', () => { tlStop(); tlSetStep(V.tl.step - 1, true); });
+  $('tlNext').addEventListener('click', () => { tlStop(); tlSetStep(V.tl.step + 1, true); });
+  $('tlPlayStep').addEventListener('click', () => { tlStop(); tlSetStep(V.tl.step, true); });
+  $('tlPlayAll').addEventListener('click', () => {
+    if (V.tl.playing){ tlStop(); return; }
+    tlPlay(0, V.tl.steps.length - 1, 1500);
+  });
+  const rec = async (range, btn) => { tlStop(); btn.disabled = true; const t = btn.textContent; btn.textContent = 'Recording…'; try { await tlRecord(range); } finally { btn.disabled = false; btn.textContent = t; } };
+  $('tlRecStep').addEventListener('click', e => rec('step', e.currentTarget));
+  $('tlRecAll').addEventListener('click', e => rec('all', e.currentTarget));
+})();
+
 // ---------- part cards below the model ----------
 function partCardHTML(p){
   return `
@@ -3183,6 +3488,13 @@ document.getElementById('downloadAllZipBtn').addEventListener('click', async () 
 // ============================================================
 // GENERATE / REVISE HANDLERS
 // ============================================================
+function askNotifyPermission(){
+  try { if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission(); } catch(e){}
+}
+function notifyIfHidden(title, body){
+  try { if (document.hidden && 'Notification' in window && Notification.permission === 'granted') new Notification(title, { body }); } catch(e){}
+}
+
 function setBusy(button, statusEl, busy, busyText){
   button.disabled = busy;
   statusEl.className = 'status';
@@ -3196,10 +3508,14 @@ els.generateBtn.addEventListener('click', async () => {
     return;
   }
   setBusy(els.generateBtn, els.genStatus, true, 'Drafting spec…');
+  streamUI.begin('generate'); state.onText = streamUI.feed;
+  askNotifyPermission();
   try {
     state.messages = [];
     state.revision = 0;
     const spec = await callAI(buildInitialPrompt());
+    streamUI.end(); state.onText = null;
+    streamUI.cache = {};
     renderSpec(spec);
     els.stampRev.textContent = '0';
     els.stampStatus.textContent = 'Generated';
@@ -3208,10 +3524,12 @@ els.generateBtn.addEventListener('click', async () => {
     els.genStatus.className = 'status ok';
     els.genStatus.textContent = 'Spec generated.';
     els.outputSheet.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    notifyIfHidden('Your build spec is ready', spec.project_title || '');
   } catch(err){
     els.genStatus.className = 'status err';
     els.genStatus.textContent = err.message;
   } finally {
+    streamUI.end(); state.onText = null;
     setBusy(els.generateBtn, els.genStatus, false, '');
     els.generateBtn.disabled = false;
     els.generateBtn.textContent = 'Generate spec';
@@ -3222,8 +3540,11 @@ els.reviseBtn.addEventListener('click', async () => {
   const req = els.revisionInput.value.trim();
   if (!req) return;
   setBusy(els.reviseBtn, els.reviseStatus, true, 'Applying revision…');
+  streamUI.begin('revise'); state.onText = streamUI.feed;
+  askNotifyPermission();
   try {
     const spec = await callAI(`Revision request: ${req}\nUpdate the build spec JSON accordingly.`);
+    streamUI.end(); state.onText = null; streamUI.cache = {};
     state.revision++;
     renderSpec(spec);
     els.stampRev.textContent = state.revision;
@@ -3236,10 +3557,12 @@ els.reviseBtn.addEventListener('click', async () => {
     els.revisionInput.value = '';
     els.reviseStatus.className = 'status ok';
     els.reviseStatus.textContent = 'Revision applied.';
+    notifyIfHidden('Your revision is ready', spec.project_title || '');
   } catch(err){
     els.reviseStatus.className = 'status err';
     els.reviseStatus.textContent = err.message;
   } finally {
+    streamUI.end(); state.onText = null;
     setBusy(els.reviseBtn, els.reviseStatus, false, '');
   }
 });

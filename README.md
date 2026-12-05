@@ -17,10 +17,10 @@ It runs entirely in your web browser. There is nothing to install and no account
 ## Quick start
 
 1. **Get a free API key.** MakeSpec uses Google's Gemini AI. Go to [Google AI Studio](https://aistudio.google.com/apikey), sign in with a Google account and create a key.
-2. **Open MakeSpec** (the live site linked from this repository, or `index.html` from a download).
+2. **Open the MakeSpec website** (linked from this repository's About box).
 3. **Paste your key** into the *API key* box. It is saved in your browser only.
 4. **Describe your project.** Only the idea is required. The more you say about size, style and features, the better the result. Tell it what parts you already own and your skill level, and it will tailor the plan.
-5. Press **Generate spec** and wait. A detailed plan can take a minute or two.
+5. Press **Generate spec**. A detailed plan can take a minute or two, but you don't have to wait for the end: the parts list, 3D shapes, tools and steps appear on the page as the AI writes them, so you can already read and rotate what is there.
 6. Not quite right? Use **Request Changes** ("make it smaller", "use an Arduino instead", "no 3D printer") and the whole plan updates, including the 3D model, circuit and code.
 
 ---
@@ -33,6 +33,7 @@ Parts are marked *Have* or *Need* based on what you told it you own. Instruction
 ### 3D model
 - Spin, zoom and pan the model. Hover a part to see its size, click it to isolate it.
 - **Exploded view** spaces the parts out along the direction they fit together, with guide lines and labels, like an assembly diagram.
+- **Build timeline:** switch from *3D model* to *Build timeline* and drag the slider. The model is built up one step at a time, the parts added in that step are highlighted and fly into place, and the step's instructions show over the model. **Play all** plays the whole build, and **Video: step** / **Video: all steps** save it as a `.webm` video with the step captions on it.
 - Parts are split into **parts to print** and **visual-only components** (things you buy or already own).
 - **Downloads:**
   - Printable parts as **STL** files (one at a time, as one assembly, or a zip). They come out flat on the print bed, ready for a slicer.
@@ -49,6 +50,11 @@ The circuit can be shown as a proper schematic with **[WireFrame](https://github
 ### Saving your work
 **Save project (.spec)** downloads everything (your inputs, the plan, the 3D model data, your change history) as a single `.spec` file. **Open project (`.spec`)** loads it back later or on another computer.
 
+<img width="2140" height="1484" alt="81298edbf3929075bbc1bbf44fab0210d10c037a2f8a12ff1907d7f71eba7f94" src="https://github.com/user-attachments/assets/e1ad33b9-09c4-4f20-82d5-a3f9b22a0dca" />
+<img width="1210" height="1490" alt="64039dc15bdac744f7a886c9475d1d3d00e8ca1c350da665da172aea2756fce5" src="https://github.com/user-attachments/assets/3767671d-5489-436f-aff1-8aead1dd3ecc" />
+<img width="1434" height="1486" alt="f76d785a4202eef6b384f27963c08eb763b5e1f3a6a50a0d0243a5dd1b05d761" src="https://github.com/user-attachments/assets/89a45bd6-2705-4c70-9eca-0639f1e5161c" />
+<img width="2230" height="1484" alt="e1bb2f621aa74a84d7c947064d259dbc167965e7f64c705dcf40c9cfd7b20104" src="https://github.com/user-attachments/assets/3d6c76ff-45b7-47d7-b512-776430f7d8ad" />
+
 ---
 
 ## Good to know
@@ -57,32 +63,22 @@ The circuit can be shown as a proper schematic with **[WireFrame](https://github
 - **Your key stays with you.** It is stored in your browser's local storage and sent only to Google (or OpenRouter, if you use that). There is no MakeSpec server. Anyone using the same browser profile on the same computer can see it, so don't use MakeSpec with your key on a shared computer.
 - **Several people on one computer?** Use the *Active Account Profile* menu to keep separate keys apart.
 - **Gemini busy or rate-limited?** Add an optional [OpenRouter](https://openrouter.ai/keys) key and MakeSpec falls back to it automatically.
-- **Don't refresh while it is generating.** Leaving the page loses the request, so keep the tab open until the plan appears.
+- **Keep the tab open while it generates.** Closing or refreshing the page stops it. You can switch to another tab or window, and if you allow notifications, MakeSpec tells you when the plan is ready.
 - **Big projects take longer.** The detailed 3D model makes the AI's answer larger, so complex builds can take a couple of minutes.
 - **Use a modern browser** (recent Chrome, Edge, Firefox or Safari) with WebGL, which the 3D view needs.
 
 ---
 
-## Running it yourself
+## Feedback and ideas
 
-MakeSpec is a single `index.html` file.
-
-```bash
-git clone https://github.com/Ed13S/makespec.git
-cd makespec
-```
-
-Then open `index.html` in your browser. To publish your own copy, turn on GitHub Pages for the repository (Settings > Pages).
-
-It loads [Three.js](https://threejs.org/) and [JSZip](https://stuk.github.io/jszip/) from a CDN, so you need an internet connection.
+Found a bug or have an idea? Suggestions are welcome: [open an issue](https://github.com/Ed13S/makespec/issues) or send a pull request. Changes are only ever merged by the owner.
 
 ---
 
-## Feedback and ideas
+## Licence
 
-Found a bug or have an idea? [Open an issue](https://github.com/Ed13S/makespec/issues).
+MakeSpec is free to use on its website, but it is **not open source**. You may use it online and read the code, and you may suggest improvements. You may not copy, download, modify, host or reuse it. See [LICENSE](LICENSE) for the full terms.
 
-<img width="2140" height="1484" alt="81298edbf3929075bbc1bbf44fab0210d10c037a2f8a12ff1907d7f71eba7f94" src="https://github.com/user-attachments/assets/e1ad33b9-09c4-4f20-82d5-a3f9b22a0dca" />
-<img width="1210" height="1490" alt="64039dc15bdac744f7a886c9475d1d3d00e8ca1c350da665da172aea2756fce5" src="https://github.com/user-attachments/assets/3767671d-5489-436f-aff1-8aead1dd3ecc" />
-<img width="1434" height="1486" alt="f76d785a4202eef6b384f27963c08eb763b5e1f3a6a50a0d0243a5dd1b05d761" src="https://github.com/user-attachments/assets/89a45bd6-2705-4c70-9eca-0639f1e5161c" />
-<img width="2230" height="1484" alt="e1bb2f621aa74a84d7c947064d259dbc167965e7f64c705dcf40c9cfd7b20104" src="https://github.com/user-attachments/assets/3d6c76ff-45b7-47d7-b512-776430f7d8ad" />
+---
+
+More details about version 3 can be found [here](https://ed13s.github.io/post.html?p=makespec-updates).
