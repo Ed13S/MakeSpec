@@ -33,7 +33,7 @@ Parts are marked *Have* or *Need* based on what you told it you own. Instruction
 ### 3D model
 - Spin, zoom and pan the model. Hover a part to see its size, click it to isolate it.
 - **Exploded view** spaces the parts out along the direction they fit together, with guide lines and labels, like an assembly diagram.
-- **Build timeline:** switch from *3D model* to *Build timeline* and drag the slider. The model is built up one step at a time, the parts added in that step are highlighted and fly into place, and the step's instructions show over the model. **Play all** plays the whole build, and **Video: step** / **Video: all steps** save it as a `.webm` video with the step captions on it.
+- **Build timeline:** switch from *3D model* to *Build timeline* and drag the slider. The model is built up one step at a time, the parts added in that step are highlighted and fly into place, and the step's instructions show over the model. **Play all** plays the whole build, and **Video: step** / **Video: all steps** save it as a `.webm` video with the step captions on it. Tricky steps (like balancing the centre of gravity) also play a **demonstration**: labels, arrows and a hand showing exactly what to do.
 - Parts are split into **parts to print** and **visual-only components** (things you buy or already own).
 - **Downloads:**
   - Printable parts as **STL** files (one at a time, as one assembly, or a zip). They come out flat on the print bed, ready for a slicer.
@@ -67,6 +67,7 @@ The circuit can be shown as a proper schematic with **[WireFrame](https://github
 - **Gemini busy or rate-limited?** Add an optional [OpenRouter](https://openrouter.ai/keys) key and MakeSpec falls back to it automatically.
 - **Keep the tab open while it generates.** Closing or refreshing the page stops it. You can switch to another tab or window, and if you allow notifications, MakeSpec tells you when the plan is ready.
 - **Big projects take longer.** The detailed 3D model makes the AI's answer larger, so complex builds can take a couple of minutes.
+- **Mac app:** a Mac version is built by GitHub Actions and appears on this repository's *Releases* page as `MakeSpec.dmg`. Open it, drag MakeSpec into Applications, then run `xattr -cr /Applications/MakeSpec.app` in Terminal once (the app is not signed by Apple) and open it. Double-clicking a `.spec` file opens it in the app. It still needs an internet connection for the AI.
 - **Use a modern browser** (recent Chrome, Edge, Firefox or Safari) with WebGL, which the 3D view needs.
 
 ---
