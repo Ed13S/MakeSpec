@@ -436,6 +436,7 @@
   #tl-caption { position: absolute; left: 10px; right: 10px; bottom: 10px; background: rgba(17,27,36,0.84); color: #fff; border-radius: 8px; padding: 10px 14px; pointer-events: none; max-height: 45%; overflow: auto; }
   .tl-cap-head { font-weight: 700; font-size: 0.95rem; }
   .tl-cap-head span { font-family: var(--mono); font-size: 0.75rem; font-weight: 400; color: #9cc7f0; margin-left: 8px; }
+  .tl-demo-hint { font-size: 0.78rem; color: #ffb066; margin-top: 4px; }
   .tl-cap-body { font-size: 0.85rem; color: #d6e2ee; margin-top: 3px; }
   #tl-caption ul { margin: 6px 0 0; padding-left: 18px; font-size: 0.8rem; color: #9cc7f0; }
   #canvas-wrap canvas:active { cursor: grabbing; }
@@ -977,7 +978,7 @@ Schema:
   ],
   "equipment": [ { "name": string, "purpose": string } ],
   "materials": [ { "name": string, "qty": string, "notes": string } ],
-  "procedure": [ { "step_number": number, "title": string, "description": string, "est_time": string, "diagram": "assembly" | "wiring" | "none", "focus_parts": [ string ] (exact part names added or worked on in this step), "parts_in_view": [ string ] (exact names of every part already installed by this step), "view": "iso" | "front" | "back" | "side" | "top", "exploded": boolean (true to show the part spaced out above where it will go), "callouts": [ string ] (1-3 short drawing notes such as "4 x M3 screws" or "holes 20 mm apart") } ],
+  "procedure": [ { "step_number": number, "title": string, "description": string, "est_time": string, "diagram": "assembly" | "wiring" | "none", "focus_parts": [ string ] (exact part names added or worked on in this step), "parts_in_view": [ string ] (exact names of every part already installed by this step), "view": "iso" | "front" | "back" | "side" | "top", "exploded": boolean (true to show the part spaced out above where it will go), "callouts": [ string ] (1-3 short drawing notes such as "4 x M3 screws" or "holes 20 mm apart"), "demo": [ object ] (OPTIONAL animated demonstration, see the demo rules) } ],
   "safety_notes": [ string ],
   "open_questions": [ string ],
   "circuit": {
@@ -1023,6 +1024,7 @@ Rules:
 - code: only set "relevant": true and fill this in when the project involves a microcontroller, single-board computer, or anything programmable (Arduino, ESP32, Raspberry Pi, etc). Put the main program in "content" with its "filename" and "language" as one complete, runnable file (not a fragment) covering the core behavior described, with brief inline comments. If the project genuinely needs more files (a config header, a web UI page, a helper module), put them in "extra_files"; otherwise leave it empty and do not pad. Declare every pin or GPIO as a named constant at the top of the code, named after the circuit pin labels, and make the pin numbers match the circuit connections exactly. List required libraries in "libraries" and say how to compile/upload or run it in "setup". If the project has no programmable component, set "relevant": false and leave the other code fields empty.
 - Tailor tool/equipment complexity to the stated skill level.
 - Keep procedure steps concrete and ordered; include realistic time estimates.
+- Demonstrations ("demo"): for any step that is a TECHNIQUE the reader might not understand (balancing a centre of gravity, bending, sanding, gluing, soldering, aligning, testing, trimming, calibrating), add a demo array of 2-6 actions that is played over the 3D model as a short video. Action types: {"type":"label","text","part","anchor","offset_mm"} names a place; {"type":"arrow","part","anchor","offset_mm","to_part","to_anchor","to_offset_mm","text"} points or shows a direction; {"type":"hand","gesture":"point|pinch|two_fingers|palm","from":"above|below|x_min|x_max|z_min|z_max","part","anchor","offset_mm","to_part","to_anchor","to_offset_mm"} shows a hand doing it (two_fingers = two fingertips holding something up, e.g. balancing on two fingers); {"type":"move","part","to_offset_mm","loop":true} slides a part (loop:true rocks it back and forth around its place); {"type":"pose","rotate_deg":{"x","y","z"}} turns the whole build (e.g. upside down). Points are a part name from the parts list + anchor (center, top, bottom, x_min, x_max, z_min, z_max) + an offset in mm from that anchor, never raw coordinates. Optional start/end are 0-1 fractions of the video. Put the label text in plain words ("Balance point: about 27 mm behind the wing front edge"). Leave demo out for simple steps.
 - Every step gets a picture: set focus_parts and parts_in_view with part names copied exactly from the parts list, pick the view that shows the work best, and use diagram "wiring" for soldering/wiring steps or "none" for steps with nothing to draw (e.g. waiting for glue). parts_in_view grows as the build progresses so the pictures show the project being assembled.
 - Always include safety_notes relevant to the tools/materials involved.
 - Respond with ONLY the JSON object, nothing else.`;
@@ -1150,7 +1152,21 @@ const SPEC_RESPONSE_SCHEMA = {
           parts_in_view: { type: "array", items: { type: "string" } },
           view: { type: "string", enum: ["iso", "front", "back", "side", "top"] },
           exploded: { type: "boolean" },
-          callouts: { type: "array", items: { type: "string" } }
+          callouts: { type: "array", items: { type: "string" } },
+          demo: { type: "array", items: { type: "object", properties: {
+            type: { type: "string", enum: ["label", "arrow", "hand", "move", "pose"] },
+            text: { type: "string" }, part: { type: "string" },
+            anchor: { type: "string", enum: ["center", "top", "bottom", "x_max", "x_min", "z_max", "z_min"] },
+            offset_mm: { type: "object", properties: { x: { type: "number" }, y: { type: "number" }, z: { type: "number" } } },
+            to_part: { type: "string" },
+            to_anchor: { type: "string", enum: ["center", "top", "bottom", "x_max", "x_min", "z_max", "z_min"] },
+            to_offset_mm: { type: "object", properties: { x: { type: "number" }, y: { type: "number" }, z: { type: "number" } } },
+            gesture: { type: "string", enum: ["point", "pinch", "two_fingers", "palm"] },
+            from: { type: "string", enum: ["above", "below", "x_max", "x_min", "z_max", "z_min"] },
+            spread_mm: { type: "number" }, loop: { type: "boolean" },
+            rotate_deg: { type: "object", properties: { x: { type: "number" }, y: { type: "number" }, z: { type: "number" } } },
+            start: { type: "number" }, end: { type: "number" }
+          } } }
         }
       }
     },
@@ -2025,6 +2041,7 @@ const V = {
   selected: -1, hovered: -1, hidden: new Set(),
   dirty: false, raf: 0, anim: null, w: 0, h: 0, pendingFit: false, assembledBox: null, gridStep: 10,
   streaming: false, rec: null,
+  demoGroup: null, demo: { items: [], t: 1, active: false, anim: null, pivot: null, maxDim: 100, token: 0 },
   // build timeline: on = showing the model as it stands after step `step`
   tl: { on: false, steps: null, step: 0, built: new Set(), focus: new Set(), prog: 1, anim: null, spin: false }
 };
@@ -2304,6 +2321,7 @@ function initViewer(){
   V.modelGroup = new THREE.Group();
   V.guideGroup = new THREE.Group();
   V.scene.add(V.modelGroup, V.guideGroup);
+  V.demoGroup = new THREE.Group(); V.scene.add(V.demoGroup);
 
   bindViewerEvents(renderer.domElement);
   if (window.ResizeObserver) new ResizeObserver(() => onResize()).observe(wrap);
@@ -2314,6 +2332,7 @@ function initViewer(){
 }
 
 function disposeScene(){
+  demoClear();
   V.parts.forEach(p => {
     if (p.template) p.template.traverse(o => { if (o.geometry) o.geometry.dispose(); });
     (p.materials || []).forEach(m => m.dispose());
@@ -2446,7 +2465,7 @@ function buildLabels(){
 }
 
 function updateLabels(){
-  if (!V.labelsOn){ V.labelLayer.style.display = 'none'; return; }
+  if (!V.labelsOn || (V.tl.on && V.demo.items.some(it => it.kind !== 'auto'))){ V.labelLayer.style.display = 'none'; return; }
   V.labelLayer.style.display = '';
   const W = V.w, H = V.h;
   if (!W || !H) return;
@@ -2664,11 +2683,19 @@ function tick(now){
     if (k >= 1){ const done = a.done; tl.anim = null; tl.prog = 1; if (done) done(); } else animating = true;
     V.dirty = true;
   }
+  const dm = V.demo;
+  if (dm.anim){
+    const a = dm.anim, k = Math.min(1, (now - a.t0) / a.dur);
+    if (a.token !== dm.token){ dm.anim = null; }
+    else { dm.t = k; dm.active = k < 1; if (k >= 1){ dm.anim = null; dm.active = false; dm.t = 1; if (a.done) a.done(); } else animating = true; }
+    V.dirty = true;
+  }
   if (tl.spin){ V.theta += 0.006; animating = true; V.dirty = true; }
   if (V.rec) V.dirty = true;
   if (V.dirty){
     V.dirty = false;
     applyExplosion();
+    demoUpdate();
     updateCamera();
     V.renderer.render(V.scene, V.camera);
     updateLabels();
@@ -3093,7 +3120,7 @@ function buildTimelineSteps(spec){
     // a part that was already there is not "new" again
     const fresh = new Set([...focus].filter(x => !built.has(x)));
     built = next;
-    steps.push({ title: s.title || `Step ${i + 1}`, description: s.description || '', est_time: s.est_time, callouts: Array.isArray(s.callouts) ? s.callouts.filter(Boolean) : [], focus: fresh, built: new Set(built), number: s.step_number ?? i + 1, view: s.view });
+    steps.push({ title: s.title || `Step ${i + 1}`, description: s.description || '', est_time: s.est_time, callouts: Array.isArray(s.callouts) ? s.callouts.filter(Boolean) : [], focus: fresh, built: new Set(built), number: s.step_number ?? i + 1, view: s.view, demo: Array.isArray(s.demo) ? s.demo : [] });
   });
   // the AI did not name parts anywhere: spread the parts across the steps in order so the slider still builds something
   if (!built.size && steps.length > 1){
@@ -3117,9 +3144,19 @@ function tlSetStep(i, animate){
   tl.step = i; tl.built = st.built; tl.focus = st.focus;
   tl.prog = (animate && st.focus.size && !reducedMotion()) ? 0 : 1;
   tl.anim = null;
-  if (tl.prog === 0) return new Promise(res => { tl.anim = { t0: performance.now(), dur: 1300, done: res }; tlSync(); applyHighlight(); requestRender(); });
+  demoBuild(st);
+  if (animate && st.demo && st.demo.length && V.inited){
+    const f = fitFor(0), pts = [];
+    st.demo.forEach(a => { if (a && a.part) pts.push(demoPoint(a.part, a.anchor, a.offset_mm)); if (a && a.to_part) pts.push(demoPoint(a.to_part, a.to_anchor, a.to_offset_mm)); });
+    const b = new THREE.Box3(); pts.forEach(q => b.expandByPoint(q));
+    const tgt = b.isEmpty() ? f.target : b.getCenter(new THREE.Vector3());
+    animateTo({ explode: 0, target: tgt, radius: Math.max(f.radius * 0.55, 60) }, 900);
+  }
+  const playDemo = () => (animate && st.demo && st.demo.length) ? demoPlay() : Promise.resolve();
+  const myToken = V.demo.token;
+  if (tl.prog === 0) return new Promise(res => { tl.anim = { t0: performance.now(), dur: 1300, done: () => { if (V.demo.token !== myToken) return res(); playDemo().then(res); } }; tlSync(); applyHighlight(); requestRender(); });
   tlSync(); applyHighlight(); requestRender();
-  return Promise.resolve();
+  return playDemo();
 }
 
 function tlSync(){
@@ -3138,6 +3175,7 @@ function tlSync(){
     cap.style.display = '';
     cap.innerHTML = `<div class="tl-cap-head">${tl.step === 0 || tl.step === last ? '' : 'STEP ' + escapeHtml(st.number) + ' · '}${escapeHtml(st.title)}${st.est_time ? ` <span>${escapeHtml(st.est_time)}</span>` : ''}</div>`
       + `<div class="tl-cap-body">${escapeHtml(st.description)}</div>`
+      + (st.demo && st.demo.length ? `<div class="tl-demo-hint">🖐 This step has a demonstration. It plays automatically. Press ▶ Step to watch it again.</div>` : '')
       + (st.callouts && st.callouts.length ? `<ul>${st.callouts.map(c => `<li>${escapeHtml(c)}</li>`).join('')}</ul>` : '');
   }
 }
@@ -3234,6 +3272,259 @@ async function tlRecord(range){
   $('tlRecStep').addEventListener('click', e => rec('step', e.currentTarget));
   $('tlRecAll').addEventListener('click', e => rec('all', e.currentTarget));
 })();
+
+// ============================================================
+// STEP DEMONSTRATIONS: labels, arrows, a hand showing the technique, parts that slide, the model flipping
+// Each step may carry demo[] actions. Points are given as: a part name + an anchor on that part's box
+// (center, top, bottom, x_max, x_min, z_max, z_min) + an offset in mm, so the AI never has to guess raw coordinates.
+// ============================================================
+const DEMO_MS = 7000;
+const DEMO_COLOR = 0xff7a00;
+const DEMO_FROM = { below: [0, -1, 0], above: [0, 1, 0], x_max: [1, 0, 0], x_min: [-1, 0, 0], z_max: [0, 0, 1], z_min: [0, 0, -1] };
+
+function demoShortName(name){
+  let s = String(name || '').replace(/\([^)]*\)/g, '').replace(/\s+/g, ' ').trim();
+  if (s.length > 24) s = s.slice(0, 23).trim() + '…';
+  return s;
+}
+
+function demoPartsBox(names){
+  const idx = bpMatchParts(Array.isArray(names) ? names : [names]);
+  const box = new THREE.Box3();
+  V.parts.forEach(p => { if (idx.has(p.index)) p.insts.forEach(i => box.union(p.bbox.clone().applyMatrix4(instMatrix(i, null, 0)))); });
+  return box;
+}
+
+function demoPoint(part, anchor, off){
+  let box = part ? demoPartsBox(part) : null;
+  if (!box || box.isEmpty()){
+    box = new THREE.Box3();
+    V.parts.forEach(p => { if (V.tl.built.has(p.index)) p.insts.forEach(i => box.union(p.bbox.clone().applyMatrix4(instMatrix(i, null, 0)))); });
+    if (box.isEmpty()) box = unionBox(0, true);
+  }
+  const c = box.getCenter(new THREE.Vector3()), mn = box.min, mx = box.max;
+  const a = {
+    center: c, top: new THREE.Vector3(c.x, mx.y, c.z), bottom: new THREE.Vector3(c.x, mn.y, c.z),
+    x_max: new THREE.Vector3(mx.x, c.y, c.z), x_min: new THREE.Vector3(mn.x, c.y, c.z),
+    z_max: new THREE.Vector3(c.x, c.y, mx.z), z_min: new THREE.Vector3(c.x, c.y, mn.z)
+  };
+  return (a[anchor] || a.center).clone().add(v3(off));
+}
+
+function demoLabelSprite(text, opts){
+  opts = opts || {};
+  const px = opts.px || 26, pad = px * 0.5;
+  const cv = document.createElement('canvas'), cx = cv.getContext('2d');
+  const font = `700 ${px}px system-ui, -apple-system, "Segoe UI", sans-serif`;
+  cx.font = font;
+  const tw = Math.ceil(cx.measureText(text).width);
+  cv.width = tw + pad * 2; cv.height = Math.ceil(px * 1.6);
+  cx.font = font; cx.textBaseline = 'middle';
+  const r = cv.height / 2;
+  cx.fillStyle = opts.bg || 'rgba(17,27,36,0.92)';
+  cx.beginPath(); cx.moveTo(r, 1); cx.lineTo(cv.width - r, 1); cx.arc(cv.width - r, r, r - 1, -Math.PI / 2, Math.PI / 2); cx.lineTo(r, cv.height - 1); cx.arc(r, r, r - 1, Math.PI / 2, Math.PI * 1.5); cx.closePath(); cx.fill();
+  cx.lineWidth = 3; cx.strokeStyle = opts.border || '#ff9a33'; cx.stroke();
+  cx.fillStyle = '#fff'; cx.fillText(text, pad, cv.height / 2 + 1);
+  const tex = new THREE.CanvasTexture(cv); tex.minFilter = THREE.LinearFilter;
+  const mat = new THREE.SpriteMaterial({ map: tex, depthTest: false, depthWrite: false, transparent: true, sizeAttenuation: false });
+  const sp = new THREE.Sprite(mat);
+  sp.center.set(0.5, -0.35);
+  sp.renderOrder = 1000;
+  sp.userData = { aspect: cv.width / cv.height, hpx: cv.height * (opts.scale || 0.62) };
+  return sp;
+}
+
+function demoLimb(p0, p1, r, mat){
+  const a = new THREE.Vector3(...p0), b = new THREE.Vector3(...p1), d = b.clone().sub(a), L = d.length();
+  const g = new THREE.Group();
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, L, 14), mat); m.position.copy(a).addScaledVector(d, 0.5);
+  m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); g.add(m);
+  const s = new THREE.Mesh(new THREE.SphereGeometry(r, 14, 10), mat); s.position.copy(b); g.add(s);
+  return g;
+}
+
+// A simple stylised hand. The fingertip is at the origin and the arm trails away along -Y.
+function demoHand(gesture){
+  const skin = new THREE.MeshStandardMaterial({ color: 0xe3b196, roughness: 0.7 });
+  const shade = new THREE.MeshStandardMaterial({ color: 0xcf9b80, roughness: 0.75 });
+  const sleeve = new THREE.MeshStandardMaterial({ color: 0x425b76, roughness: 0.8 });
+  const g = new THREE.Group(), box = (w, h, d, x, y, z, m) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); g.add(b); return b; };
+  const arm = y0 => { const c = new THREE.Mesh(new THREE.CylinderGeometry(30, 34, 190, 18), sleeve); c.position.y = y0 - 95; g.add(c); };
+  if (gesture === 'palm'){
+    box(86, 10, 96, 0, -5, -22, skin);
+    for (let i = 0; i < 4; i++) box(17, 8, 46, -31 + i * 20.5, -4, -92, skin);
+    box(18, 8, 50, 52, -4, -10, shade).rotation.y = -0.5;
+    const c = new THREE.Mesh(new THREE.CylinderGeometry(30, 34, 190, 18), sleeve); c.position.y = -105; g.add(c);
+    return g;
+  }
+  if (gesture === 'pinch'){
+    g.add(demoLimb([16, -62, 0], [0, 0, 0], 7.5, skin));
+    g.add(demoLimb([-16, -58, 6], [0, 0, 0], 8.5, shade));
+  } else {
+    g.add(demoLimb([0, -64, 0], [0, 0, 0], 7.5, skin));
+  }
+  box(80, 66, 30, 0, -92, 0, skin);
+  [-26, -9, 9].forEach(x => box(15, 30, 20, x, -52, 8, shade));
+  const th = demoLimb([44, -110, 0], [52, -76, 8], 9, shade); g.add(th);
+  arm(-125);
+  return g;
+}
+
+function demoClear(){
+  const D = V.demo;
+  while (V.demoGroup && V.demoGroup.children.length){
+    const o = V.demoGroup.children[0]; V.demoGroup.remove(o);
+    o.traverse(n => { if (n.geometry) n.geometry.dispose(); if (n.material){ if (n.material.map) n.material.map.dispose(); n.material.dispose(); } });
+  }
+  D.items = []; D.anim = null; D.t = 1; D.active = false; D.token = (D.token || 0) + 1;
+}
+
+function demoBuild(st){
+  demoClear();
+  const D = V.demo;
+  if (!V.demoGroup || !V.tl.on || !st) return;
+  const asm = new THREE.Box3();
+  V.parts.forEach(p => { if (st.built.has(p.index)) p.insts.forEach(i => asm.union(p.bbox.clone().applyMatrix4(instMatrix(i, null, 0)))); });
+  const box = asm.isEmpty() ? unionBox(0, true) : asm;
+  D.pivot = box.getCenter(new THREE.Vector3());
+  const size = box.getSize(new THREE.Vector3());
+  D.maxDim = Math.max(size.x, size.y, size.z, 30);
+  const U = D.maxDim;
+  const actions = (Array.isArray(st.demo) ? st.demo : []).filter(a => a && typeof a === 'object' && a.type);
+  const n = actions.length;
+  const num = (v, d) => { v = Number(v); return Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : d; };
+  const orange = new THREE.MeshBasicMaterial({ color: DEMO_COLOR, depthTest: false, transparent: true });
+  const labelOpts = { px: 26 };
+  const pts = (a, pre) => {
+    const part = a[pre + 'part'] ?? (pre ? a.part : a.part), anchor = a[pre + 'anchor'] ?? a.anchor, off = a[pre + 'offset_mm'];
+    return demoPoint(part, anchor, off);
+  };
+
+  actions.forEach((a, i) => {
+    const start = num(a.start, Math.min(0.75, 0.04 + i * (0.7 / Math.max(n, 1))));
+    const end = Math.max(start + 0.05, num(a.end, Math.min(1, start + 0.35)));
+    const type = String(a.type).toLowerCase();
+    if (type === 'label' && a.text){
+      const p0 = demoPoint(a.part, a.anchor, a.offset_mm);
+      const sp = demoLabelSprite(String(a.text).slice(0, 60), labelOpts);
+      const dot = new THREE.Mesh(new THREE.SphereGeometry(Math.max(U * 0.006, 0.8), 12, 8), orange); dot.renderOrder = 999;
+      V.demoGroup.add(sp, dot);
+      D.items.push({ kind: 'label', start, end, p0, sprites: [sp], objs: [sp, dot],
+        update(t, rest, T){ const q = T(p0); sp.position.copy(q); dot.position.copy(q); const k = rest ? 1 : Math.min(1, Math.max(0, (t - start) / 0.1)); sp.material.opacity = k; dot.visible = sp.visible = k > 0.01; } });
+    } else if (type === 'arrow'){
+      const p0 = demoPoint(a.part, a.anchor, a.offset_mm);
+      const p1 = demoPoint(a.to_part ?? a.part, a.to_anchor ?? a.anchor, a.to_offset_mm);
+      if (p0.distanceTo(p1) < 0.5) p1.y += U * 0.15;
+      const g = new THREE.Group(), r = Math.max(U * 0.007, 0.9), ch = Math.max(U * 0.055, 6);
+      const shaftGeo = new THREE.CylinderGeometry(r, r, 1, 12); shaftGeo.translate(0, 0.5, 0);
+      const shaft = new THREE.Mesh(shaftGeo, orange), cone = new THREE.Mesh(new THREE.ConeGeometry(r * 3.2, ch, 18), orange);
+      shaft.renderOrder = cone.renderOrder = 999; g.add(shaft, cone); V.demoGroup.add(g);
+      const sp = a.text ? demoLabelSprite(String(a.text).slice(0, 60), labelOpts) : null; if (sp) V.demoGroup.add(sp);
+      D.items.push({ kind: 'arrow', start, end, p0, p1, sprites: sp ? [sp] : [], objs: sp ? [g, sp] : [g],
+        update(t, rest, T){
+          const A = T(p0), B = T(p1), dir = B.clone().sub(A), L = dir.length() || 1; dir.normalize();
+          const k = rest ? 1 : Math.min(1, Math.max(0, (t - start) / 0.12));
+          g.visible = k > 0.01; if (sp) sp.visible = k > 0.5;
+          g.position.copy(A); g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+          const len = L * k; shaft.scale.y = Math.max(len - ch, 0.01); cone.position.y = Math.max(len - ch / 2, ch / 2);
+          if (sp) sp.position.copy(A);
+        } });
+    } else if (type === 'hand'){
+      const gesture = ['point', 'pinch', 'two_fingers', 'palm'].includes(a.gesture) ? a.gesture : 'point';
+      const dirv = new THREE.Vector3(...(DEMO_FROM[a.from] || DEMO_FROM.above)).normalize();
+      const p0 = demoPoint(a.part, a.anchor, a.offset_mm);
+      const p1 = (a.to_offset_mm || a.to_part || a.to_anchor) ? demoPoint(a.to_part ?? a.part, a.to_anchor ?? a.anchor, a.to_offset_mm) : null;
+      const sc = Math.min(1.6, Math.max(0.3, U / 620));
+      const root = new THREE.Group(); V.demoGroup.add(root);
+      const count = gesture === 'two_fingers' ? 2 : 1;
+      const spread = (Number(a.spread_mm) > 0 ? Number(a.spread_mm) : 80);
+      const perp = Math.abs(dirv.z) > 0.5 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 0, 1);
+      const hands = [];
+      for (let h = 0; h < count; h++){
+        const hg = demoHand(gesture === 'two_fingers' ? 'point' : gesture);
+        hg.scale.setScalar(sc); hg.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), dirv); root.add(hg); hands.push(hg);
+      }
+      D.items.push({ kind: 'hand', start, end, p0, p1, objs: [root], sprites: [],
+        update(t, rest, T){
+          root.visible = !rest && t >= start && t <= end;
+          if (!root.visible) return;
+          const u = (t - start) / (end - start), e = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
+          const from = T(p0), to = p1 ? T(p1) : from;
+          const pos = from.clone().lerp(to, p1 ? Math.min(1, Math.max(0, (u - 0.2) / 0.6)) : 0);
+          const approach = (1 - Math.min(1, u / 0.25)) * U * 0.12;          // comes in from the side it is approaching from
+          const bob = p1 ? 0 : Math.sin(u * Math.PI * 6) * U * 0.006 * Math.min(1, Math.max(0, (u - 0.25) * 4));
+          hands.forEach((hg, h) => {
+            const off = count === 2 ? perp.clone().multiplyScalar((h - 0.5) * spread) : new THREE.Vector3();
+            hg.position.copy(pos).add(off).addScaledVector(dirv, approach + bob);
+          });
+        } });
+    } else if (type === 'move' && a.part){
+      const delta = v3(a.to_offset_mm), idx = bpMatchParts([a.part]), loop = !!a.loop;
+      D.items.push({ kind: 'move', start, end, idx, delta, loop, objs: [], sprites: [], update(){} });
+    } else if (type === 'pose'){
+      const r = a.rotate_deg || { x: 180, y: 0, z: 0 };
+      D.items.push({ kind: 'pose', start, end, rot: new THREE.Vector3(numOr(r.x, 0), numOr(r.y, 0), numOr(r.z, 0)), objs: [], sprites: [], update(){} });
+    }
+  });
+
+  // name the parts this step adds, unless the step already carries plenty of its own labels
+  const labelled = D.items.filter(it => it.kind === 'label').length;
+  if (labelled < 3 && st.focus && st.focus.size){
+    [...st.focus].slice(0, 3).forEach(pi => {
+      const p = V.parts[pi]; if (!p) return;
+      const box = demoPartsBox([p.name]); if (box.isEmpty()) return;
+      const p0 = box.getCenter(new THREE.Vector3()); p0.y = box.max.y + U * 0.01;
+      const sp = demoLabelSprite(demoShortName(p.name), { px: 22, scale: 0.55, border: '#5aa2ff' });
+      V.demoGroup.add(sp);
+      D.items.push({ kind: 'auto', start: 0, end: 1, sprites: [sp], objs: [sp], update(t, rest, T){ sp.position.copy(T(p0)); sp.visible = true; } });
+    });
+  }
+  D.has = D.items.some(it => ['hand', 'move', 'pose'].includes(it.kind) || it.kind === 'arrow' || it.kind === 'label');
+}
+
+const demoEase = k => k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+
+// called every frame right after the explode / fly-in positions are set
+function demoUpdate(){
+  const D = V.demo, items = D.items;
+  if (!V.demoGroup) return;
+  if (!V.tl.on || !items.length){ V.demoGroup.visible = false; if (D.groundHidden){ if (V.ground) V.ground.visible = true; if (V.grid) V.grid.visible = true; D.groundHidden = false; } return; }
+  V.demoGroup.visible = true;
+  const rest = !D.active, t = rest ? 1 : D.t;
+  let R = null;
+  if (!rest){
+    items.forEach(it => {
+      if (it.kind !== 'move') return;
+      const u = Math.min(1, Math.max(0, (t - it.start) / (it.end - it.start)));
+      const k = it.loop ? Math.sin(u * Math.PI * 2) : demoEase(u);
+      V.parts.forEach(p => { if (it.idx.has(p.index)) p.insts.forEach(i => i.group.position.addScaledVector(it.delta, k)); });
+    });
+    const pose = items.find(it => it.kind === 'pose');
+    if (pose){
+      const k = demoEase(Math.min(1, Math.max(0, (t - pose.start) / (pose.end - pose.start))));
+      if (k > 0.001) R = new THREE.Quaternion().setFromEuler(new THREE.Euler(degToRad(pose.rot.x * k), degToRad(pose.rot.y * k), degToRad(pose.rot.z * k), 'XYZ'));
+    }
+  }
+  if (R){
+    V.parts.forEach(p => p.insts.forEach(i => { i.group.position.sub(D.pivot).applyQuaternion(R).add(D.pivot); i.group.quaternion.premultiply(R); }));
+  }
+  if (V.ground || V.grid){
+    const hide = !!R;
+    if (hide !== !!D.groundHidden){ if (V.ground) V.ground.visible = !hide; if (V.grid) V.grid.visible = !hide; D.groundHidden = hide; }
+  }
+  const T = p => R ? p.clone().sub(D.pivot).applyQuaternion(R).add(D.pivot) : p.clone();
+  items.forEach(it => it.update(t, rest, T));
+  // labels keep a constant size on screen
+  const fovK = 2 * Math.tan(degToRad(V.camera.fov) / 2) / Math.max(V.h, 1);
+  items.forEach(it => (it.sprites || []).forEach(sp => { const h = sp.userData.hpx * fovK; sp.scale.set(h * sp.userData.aspect, h, 1); }));
+}
+
+function demoPlay(){
+  const D = V.demo;
+  if (!D.items.some(it => ['hand', 'move', 'pose', 'arrow'].includes(it.kind)) || reducedMotion()) return Promise.resolve();
+  const token = ++D.token;
+  return new Promise(res => { D.t = 0; D.active = true; D.anim = { t0: performance.now(), dur: DEMO_MS, token, done: res }; requestRender(); });
+}
 
 // ---------- part cards below the model ----------
 function partCardHTML(p){
@@ -3530,11 +3821,12 @@ function specGaps(spec){
   const gaps = { model: [], steps: false, circuit: false, code: false };
   gaps.model = parts.filter(p => !(Array.isArray(p.primitives) && p.primitives.length)).map(p => p.name || 'Part');
   const proc = spec.procedure || [];
+  gaps.demo = proc.length > 0 && parts.length > 0 && !proc.some(s => Array.isArray(s.demo) && s.demo.length);
   gaps.steps = proc.length > 0 && parts.length > 0 && !proc.some(s => (s.focus_parts && s.focus_parts.length) || s.view || s.diagram);
   const electronic = !!(spec.circuit || spec.code) || parts.some(p => ELECTRONICS_RE.test(`${p.name || ''} ${p.notes || ''}`));
   gaps.circuit = electronic && !(spec.circuit && (spec.circuit.components || []).length);
   gaps.code = electronic && !(spec.code && (spec.code.files || []).length) && parts.some(p => /esp32|esp8266|arduino|pico|raspberry|microcontroller/i.test(p.name || ''));
-  gaps.any = gaps.model.length > 0 || gaps.steps || gaps.circuit || gaps.code;
+  gaps.any = gaps.model.length > 0 || gaps.steps || gaps.demo || gaps.circuit || gaps.code;
   return gaps;
 }
 
@@ -3546,6 +3838,7 @@ function showUpgradeBanner(spec){
   const items = [];
   if (g.model.length) items.push(`a detailed 3D model (${g.model.length === (spec.parts || []).length ? 'all parts are plain blocks' : g.model.length + ' part' + (g.model.length === 1 ? ' is' : 's are') + ' plain blocks'}), with exploded view and print / visual split`);
   if (g.steps) items.push('blueprint pictures that match each step and the build timeline');
+  if (g.demo) items.push('animated demonstrations of the tricky steps (hand, arrows and labels)');
   if (g.circuit) items.push('a circuit diagram and WireFrame schematic');
   if (g.code) items.push('starter code');
   document.getElementById('upgradeText').innerHTML = `<strong>This design was made with an older version of MakeSpec.</strong> It is missing:<ul>${items.map(i => `<li>${escapeHtml(i)}</li>`).join('')}</ul>The AI can add them without changing your parts list, tools or instructions.`;
@@ -3553,7 +3846,7 @@ function showUpgradeBanner(spec){
 }
 
 const UPGRADE_KEYS_PART = ['primitives', 'instances', 'position_mm', 'rotation_deg', 'explode_offset_mm', 'printable', 'color_hex'];
-const UPGRADE_KEYS_STEP = ['diagram', 'focus_parts', 'parts_in_view', 'view', 'exploded', 'callouts'];
+const UPGRADE_KEYS_STEP = ['diagram', 'focus_parts', 'parts_in_view', 'view', 'exploded', 'callouts', 'demo'];
 
 function mergeUpgrade(orig, ai){
   const out = JSON.parse(JSON.stringify(orig));
@@ -3592,6 +3885,7 @@ async function upgradeDesign(){
   const want = [];
   if (g.model.length) want.push('For EVERY part: primitives (a detailed multi-solid model), printable, position_mm, rotation_deg, explode_offset_mm, color_hex. Follow the modelling rules and real-world sizes.');
   if (g.steps || g.model.length) want.push('For EVERY procedure step: diagram, focus_parts and parts_in_view (exact part names, growing as the build progresses), view, exploded and callouts.');
+  if (g.demo) want.push('For each procedure step that is a technique a beginner could get wrong (balancing the centre of gravity, bending, sanding, gluing, soldering, aligning, trimming, testing), add a demo array following the demo rules, using exact part names. Skip simple steps.');
   if (g.circuit) want.push('Add the circuit object (components with real pin names, connections).');
   if (g.code) want.push('Add the code object (complete starter program whose pins match the circuit).');
   const msg = `This is an existing build spec saved with an older version of MakeSpec. Upgrade it. Keep project_title, summary, every part's name, qty, status and notes, equipment, materials, procedure titles and descriptions, safety_notes and open_questions exactly as they are (same wording, same order). Only add what is missing:\n- ${want.join('\n- ')}\nReturn the complete spec JSON.\n\nExisting spec:\n${JSON.stringify(spec)}`;
@@ -3728,49 +4022,50 @@ function triggersImportSelector() {
 els.importBtn.addEventListener('click', triggersImportSelector);
 els.importEmptyLink.addEventListener('click', (e) => { e.preventDefault(); triggersImportSelector(); });
 
+function loadSpecText(text){
+  try {
+    const data = JSON.parse(text);
+    if (!data.currentSpec && !data.state) {
+      throw new Error("Invalid structure format.");
+    }
+
+    const targetInputs = data.form_inputs || {};
+    els.idea.value = targetInputs.idea || data.currentSpec?.project_title || '';
+    els.description.value = targetInputs.description || '';
+    els.haveparts.value = targetInputs.haveparts || '';
+    els.features.value = targetInputs.features || '';
+    if (targetInputs.skill) els.skill.value = targetInputs.skill;
+    els.budget.value = targetInputs.budget || '';
+
+    const targetState = data.state || { messages: [], currentSpec: data, revision: 0, history_html: '' };
+    state.messages = targetState.messages || [];
+    state.revision = targetState.revision || 0;
+
+    renderSpec(targetState.currentSpec);
+
+    els.stampRev.textContent = state.revision;
+    els.stampStatus.textContent = state.revision > 0 ? 'Revised' : 'Generated';
+    els.revHistory.innerHTML = targetState.history_html || '';
+
+    if (state.revision > 0) {
+      els.revBadge.textContent = `REV ${state.revision}`;
+      els.revBadge.style.display = '';
+    } else {
+      els.revBadge.style.display = 'none';
+    }
+
+    els.outputSheet.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } catch (err) {
+    alert("That file could not be opened as a MakeSpec project (.spec): " + err.message);
+  }
+}
+window.openSpecText = loadSpecText;   // used by the Mac app when you double-click a .spec file
+
 els.importFile.addEventListener('change', (e) => {
   const file = e.target.files[0];
   if (!file) return;
-
   const reader = new FileReader();
-  reader.onload = function(evt) {
-    try {
-      const data = JSON.parse(evt.target.result);
-      if (!data.currentSpec && !data.state) {
-        throw new Error("Invalid structure format.");
-      }
-      
-      const targetInputs = data.form_inputs || {};
-      els.idea.value = targetInputs.idea || data.currentSpec?.project_title || '';
-      els.description.value = targetInputs.description || '';
-      els.haveparts.value = targetInputs.haveparts || '';
-      els.features.value = targetInputs.features || '';
-      if (targetInputs.skill) els.skill.value = targetInputs.skill;
-      els.budget.value = targetInputs.budget || '';
-
-      const targetState = data.state || { messages: [], currentSpec: data, revision: 0, history_html: '' };
-      state.messages = targetState.messages || [];
-      state.revision = targetState.revision || 0;
-      
-      renderSpec(targetState.currentSpec);
-      
-      els.stampRev.textContent = state.revision;
-      els.stampStatus.textContent = state.revision > 0 ? 'Revised' : 'Generated';
-      els.revHistory.innerHTML = targetState.history_html || '';
-      
-      if (state.revision > 0) {
-        els.revBadge.textContent = `REV ${state.revision}`;
-        els.revBadge.style.display = '';
-      } else {
-        els.revBadge.style.display = 'none';
-      }
-
-      els.outputSheet.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    } catch (err) {
-      alert("That file could not be opened as a MakeSpec project (.spec): " + err.message);
-    }
-    els.importFile.value = '';
-  };
+  reader.onload = evt => { loadSpecText(evt.target.result); els.importFile.value = ''; };
   reader.readAsText(file);
 });
 </script>
