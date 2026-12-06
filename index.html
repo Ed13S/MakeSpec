@@ -674,7 +674,7 @@
           <a href="https://aistudio.google.com/" target="_blank" rel="noopener">aistudio.google.com</a>.
           Your key is saved in this browser's local storage only, so you won't need to re-enter it next time on this device.</p>
           <label for="apikey">API key</label>
-          <input type="password" id="apikey" placeholder="AIzaSy...">
+          <input type="password" id="apikey" placeholder="Paste your Gemini key (starts with AIza or AQ.)">
         </div>
       </details>
 
@@ -1379,9 +1379,9 @@ async function callGemini(apiKey){
     parts: [{ text: msg.content }]
   }));
 
-  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse&key=${apiKey}`, {
+  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
     body: JSON.stringify({
       contents: contents,
       systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
@@ -3228,18 +3228,18 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 // plays steps from..to: each step's new parts fly in, then a slow turn so the 3D shape is clear
 async function tlPlay(from, to, hold){
   const tl = V.tl; if (!tl.steps) return;
-  tl.playing = (tl.playing || 0) + 1; const token = tl.playing;
+  tl.playing = (tl.playing || 0) + 1; const token = tl.playing; tl.running = true;
   for (let i = from; i <= to && tl.playing === token; i++){
     await tlSetStep(i, true);
     if (tl.playing !== token) break;
-    // long enough to read the step: about 0.3 s per word, at least 3 s, and a pause at the end
+    // long enough to read the step: about 0.12 s per word, 2.5 s to 7 s
     const st = tl.steps[i], words = String(st.description || '').split(/\s+/).filter(Boolean).length;
-    const read = (i === 0 || i === tl.steps.length - 1) ? 2500 : Math.min(14000, Math.max(hold * 2, words * 300));
+    const read = (i === 0 || i === tl.steps.length - 1) ? 2500 : Math.min(7000, Math.max(2500, words * 120));
     tl.spin = true; await sleep(read); tl.spin = false;
   }
-  if (tl.playing === token) tl.playing = 0;
+  if (tl.playing === token) tl.running = false;
 }
-function tlStop(){ V.tl.playing = (V.tl.playing || 0) + 1; V.tl.spin = false; }
+function tlStop(){ V.tl.playing = (V.tl.playing || 0) + 1; V.tl.running = false; V.tl.spin = false; }
 
 async function tlRecord(range){
   const tl = V.tl;
@@ -3294,7 +3294,7 @@ async function tlRecord(range){
   $('tlNext').addEventListener('click', () => { tlStop(); tlSetStep(V.tl.step + 1, true); });
   $('tlPlayStep').addEventListener('click', () => { tlStop(); tlSetStep(V.tl.step, true); });
   $('tlPlayAll').addEventListener('click', () => {
-    if (V.tl.playing){ tlStop(); return; }
+    if (V.tl.running){ tlStop(); return; }
     tlPlay(0, V.tl.steps.length - 1, 1500);
   });
   const rec = async (range, btn) => { tlStop(); btn.disabled = true; const t = btn.textContent; btn.textContent = 'Recording…'; try { await tlRecord(range); } finally { btn.disabled = false; btn.textContent = t; } };
