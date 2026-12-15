@@ -441,6 +441,19 @@
   #tl-caption.open ul { display: block; }
   .tl-cap-head { font-weight: 700; font-size: 0.95rem; }
   .tl-cap-head span { font-family: var(--mono); font-size: 0.75rem; font-weight: 400; color: #9cc7f0; margin-left: 8px; }
+  .alt-swap { font-size: 0.78rem; color: var(--ink-faint); margin-top: 3px; }
+  .shop-bar { margin-top: 14px; padding: 10px 12px; border: 1px solid var(--line, #c9d3da); border-radius: 8px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .sub-h { font-family: var(--mono); font-size: 0.85rem; text-transform: uppercase; margin: 22px 0 8px; }
+  .cut-note { font-size: 0.85rem; margin-top: 10px; } .cut-note .btn { margin-right: 8px; }
+  .mode-switch { display: flex; gap: 6px; align-items: center; margin: 0 0 14px; font-size: 0.82rem; flex-wrap: wrap; }
+  .mode-switch button { border: 1px solid #9fb0bd; background: transparent; color: inherit; border-radius: 999px; padding: 3px 12px; cursor: pointer; font: inherit; }
+  .mode-switch button.active { background: #2b4a6b; border-color: #2b4a6b; color: #fff; }
+  .step-why, .step-tip, .step-done { font-size: 0.85rem; margin-top: 6px; padding: 5px 9px; border-radius: 6px; }
+  .step-why { background: rgba(70,120,200,0.10); } .step-tip { background: rgba(224,138,0,0.12); } .step-done { background: rgba(43,138,62,0.12); }
+  #panel-procedure:not([data-mode="beginner"]) .only-beginner { display: none; }
+  #panel-procedure[data-mode="expert"] .not-expert { display: none; }
+  .tl-replay { background: #ff7a00; color: #fff; border: 0; border-radius: 999px; padding: 3px 12px; cursor: pointer; font: inherit; }
+  .tl-done { font-size: 0.78rem; color: #8fe39b; margin-top: 4px; }
   .tl-demo-hint { font-size: 0.78rem; color: #ffb066; margin-top: 4px; }
   .tl-cap-body { font-size: 0.8rem; color: #d6e2ee; margin-top: 3px; }
   #tl-caption ul { margin: 6px 0 0; padding-left: 18px; font-size: 0.8rem; color: #9cc7f0; }
@@ -761,6 +774,7 @@
             <button type="button" class="viewmode-btn" data-view="top">Top</button>
           </div>
           <button type="button" class="viewmode-btn standalone active" id="labelsToggle" aria-pressed="true">Labels</button>
+          <button type="button" class="viewmode-btn standalone active" id="compassToggle" aria-pressed="true" title="Show which way is front, back, left and right">Compass</button>
         </div>
         <div class="preview-toolbar sub">
           <span id="assemblySize"></span>
@@ -785,6 +799,7 @@
       <div class="tabpanel" id="panel-notes"></div>
 
       <div class="actions">
+        <button class="btn secondary" id="printGuideBtn">Print guide / save PDF</button>
         <button class="btn secondary" id="exportBtn">Save project (.spec)</button>
         <button class="btn secondary" id="importBtn">Open project (.spec)</button>
         <input type="file" id="importFile" accept=".spec,.json,application/json" style="display: none;">
@@ -954,6 +969,7 @@ Schema:
   "project_title": string,
   "summary": string (2-4 sentences describing the approach taken),
   "assumptions": string (assumptions you made to fill gaps),
+  "front_axis": "+x" | "-x" | "+z" | "-z" (which way the FRONT / nose / face of the finished product points in the 3D coordinates; up is always +y),
   "parts": [
     {
       "name": string,
@@ -961,6 +977,9 @@ Schema:
       "status": "have" | "need",
       "printable": boolean (true ONLY for parts the builder fabricates by 3D printing; false for everything bought, already owned, cut from stock, or shown purely for visual/fit reference),
       "notes": string,
+      "price_aud": number (rough price of ONE unit in Australian dollars; 0 if the builder already has it),
+      "where_to_buy": string (a common shop, e.g. "Jaycar", "Kmart", "Bunnings", "Officeworks", "Amazon", "AliExpress"),
+      "alternative": string (a common cheaper or easier swap, or ""),
       "color_hex": string (base color for this part, e.g. "#8899aa"; primitives without their own colour use it),
       "position_mm": { "x": number, "y": number, "z": number } (where the part's origin sits in the assembled product),
       "rotation_deg": { "x": number, "y": number, "z": number },
@@ -983,7 +1002,8 @@ Schema:
   ],
   "equipment": [ { "name": string, "purpose": string } ],
   "materials": [ { "name": string, "qty": string, "notes": string } ],
-  "procedure": [ { "step_number": number, "title": string, "description": string, "est_time": string, "diagram": "assembly" | "wiring" | "none", "focus_parts": [ string ] (exact part names added or worked on in this step), "parts_in_view": [ string ] (exact names of every part already installed by this step), "view": "iso" | "front" | "back" | "side" | "top", "exploded": boolean (true to show the part spaced out above where it will go), "callouts": [ string ] (1-3 short drawing notes such as "4 x M3 screws" or "holes 20 mm apart"), "demo": [ object ] (OPTIONAL animated demonstration, see the demo rules) } ],
+  "cut_list": [ { "part": string (exact part name), "material": string, "qty": number, "length_mm": number, "width_mm": number, "thickness_mm": number, "notes": string } ] (every piece cut from flat sheet or stock such as foam board, ply, card, acrylic; empty array if nothing is cut),
+  "procedure": [ { "step_number": number, "title": string, "description": string, "est_time": string, "why": string (one plain sentence on why this step matters), "beginner_tip": string (one plain tip or common mistake to avoid), "done_when": string (one plain check that tells the builder the step is done correctly, e.g. "the wing sits flat on the table without rocking"), "diagram": "assembly" | "wiring" | "none", "focus_parts": [ string ] (exact part names added or worked on in this step), "parts_in_view": [ string ] (exact names of every part already installed by this step), "view": "iso" | "front" | "back" | "side" | "top", "exploded": boolean (true to show the part spaced out above where it will go), "callouts": [ string ] (1-3 short drawing notes such as "4 x M3 screws" or "holes 20 mm apart"), "demo": [ object ] (OPTIONAL animated demonstration, see the demo rules) } ],
   "safety_notes": [ string ],
   "open_questions": [ string ],
   "circuit": {
@@ -1028,6 +1048,10 @@ Rules:
 - circuit: set "relevant": true whenever electronic parts are wired together (a microcontroller project, but also something simple like a battery, switch and LED). Every electrical component goes in "components" with a short unique "id", and "pins" lists the pins actually used, labelled the way they are printed on the part or board (e.g. "3V3", "GND", "GPIO4", "SDA", "Anode"). Include the power source, resistors (put the value in the name, e.g. "220 ohm resistor"), level shifters, drivers and connectors. "connections" are point-to-point wires: each one names two component ids and two pins that exist in those components' "pins" lists. Give power and ground their own explicit connections to every pin that needs them (one connection per pin, not shared rails). Use the net name to say what the wire carries. Choose pins and voltages that are actually compatible (3.3V vs 5V logic, current-limiting resistors on LEDs, flyback diodes on motors/relays). Use "explanation" to flag anything the builder must verify. If nothing in the project is electrical, set "relevant": false and use empty arrays.
 - code: only set "relevant": true and fill this in when the project involves a microcontroller, single-board computer, or anything programmable (Arduino, ESP32, Raspberry Pi, etc). Put the main program in "content" with its "filename" and "language" as one complete, runnable file (not a fragment) covering the core behavior described, with brief inline comments. If the project genuinely needs more files (a config header, a web UI page, a helper module), put them in "extra_files"; otherwise leave it empty and do not pad. Declare every pin or GPIO as a named constant at the top of the code, named after the circuit pin labels, and make the pin numbers match the circuit connections exactly. List required libraries in "libraries" and say how to compile/upload or run it in "setup". If the project has no programmable component, set "relevant": false and leave the other code fields empty.
 - Tailor tool/equipment complexity to the stated skill level.
+- PLAIN ENGLISH POSITIONS: in every step description, callout, note and demo label, describe where things are the way a person would say it ("about 20 cm back from the nose", "on the left side", "2 cm in from the front edge of the wing", "centred under the canopy"). NEVER write coordinates or axis letters such as "x = 110mm", "z = -16mm" or "at (0, 12, 5)" in text the builder reads: those numbers are for the 3D model only. Distances measured from a real edge or end are fine (in mm or cm). Use front_axis so left/right/front/back in your text match the model: front = the front_axis direction, up = +y, and the builder's right is the direction (front x up), i.e. +z when front_axis is "+x".
+- price_aud: be realistic and rough; give every part a price (0 for parts the builder already has) and where_to_buy for parts to buy.
+- cut_list: list every flat piece to cut with its real dimensions so it can be printed as a full-size template. Leave it empty for 3D printed or bought-only projects.
+- Every step gets why, beginner_tip and done_when, written for a first-timer.
 - Keep procedure steps concrete and ordered; include realistic time estimates.
 - Demonstrations ("demo"): for any step that is a TECHNIQUE the reader might not understand (balancing a centre of gravity, bending, sanding, gluing, soldering, aligning, testing, trimming, calibrating), add a demo array of 2-6 actions that is played over the 3D model as a short video. Action types: {"type":"label","text","part","anchor","offset_mm"} names a place; {"type":"arrow","part","anchor","offset_mm","to_part","to_anchor","to_offset_mm","text"} points or shows a direction; {"type":"hand","gesture":"point|pinch|two_fingers|palm","from":"above|below|x_min|x_max|z_min|z_max","part","anchor","offset_mm","to_part","to_anchor","to_offset_mm"} shows a hand doing it (two_fingers = two fingertips holding something up, e.g. balancing on two fingers); {"type":"move","part","to_offset_mm","loop":true} slides a part (loop:true rocks it back and forth around its place); {"type":"pose","rotate_deg":{"x","y","z"}} turns the whole build (e.g. upside down). Points are a part name from the parts list + anchor (center, top, bottom, x_min, x_max, z_min, z_max) + an offset in mm from that anchor, never raw coordinates. Optional start/end are 0-1 fractions of the video. Put the label text in plain words ("Balance point: about 27 mm behind the wing front edge"). Leave demo out for simple steps.
 - Every step gets a picture: set focus_parts and parts_in_view with part names copied exactly from the parts list, pick the view that shows the work best, and use diagram "wiring" for soldering/wiring steps or "none" for steps with nothing to draw (e.g. waiting for glue). parts_in_view grows as the build progresses so the pictures show the project being assembled.
@@ -1052,11 +1076,13 @@ function buildInitialPrompt(){
 // ============================================================
 const SPEC_RESPONSE_SCHEMA = {
   type: "object",
-  propertyOrdering: ["project_title", "summary", "assumptions", "parts", "equipment", "materials", "procedure", "circuit", "code", "safety_notes", "open_questions"],
+  propertyOrdering: ["project_title", "summary", "assumptions", "front_axis", "parts", "equipment", "materials", "cut_list", "procedure", "circuit", "code", "safety_notes", "open_questions"],
   properties: {
     project_title: { type: "string" },
     summary: { type: "string" },
     assumptions: { type: "string" },
+    front_axis: { type: "string", enum: ["+x", "-x", "+z", "-z"] },
+    cut_list: { type: "array", items: { type: "object", properties: { part: { type: "string" }, material: { type: "string" }, qty: { type: "number" }, length_mm: { type: "number" }, width_mm: { type: "number" }, thickness_mm: { type: "number" }, notes: { type: "string" } } } },
     parts: {
       type: "array",
       items: {
@@ -1066,6 +1092,7 @@ const SPEC_RESPONSE_SCHEMA = {
           qty: { type: "number" },
           status: { type: "string", enum: ["have", "need"] },
           notes: { type: "string" },
+          price_aud: { type: "number" }, where_to_buy: { type: "string" }, alternative: { type: "string" },
           printable: { type: "boolean" },
           color_hex: { type: "string" },
           position_mm: {
@@ -1152,6 +1179,7 @@ const SPEC_RESPONSE_SCHEMA = {
         properties: {
           step_number: { type: "number" }, title: { type: "string" },
           description: { type: "string" }, est_time: { type: "string" },
+          why: { type: "string" }, beginner_tip: { type: "string" }, done_when: { type: "string" },
           diagram: { type: "string", enum: ["assembly", "wiring", "none"] },
           focus_parts: { type: "array", items: { type: "string" } },
           parts_in_view: { type: "array", items: { type: "string" } },
@@ -1482,16 +1510,7 @@ function renderSpec(spec, opts){
   `;
 
   // Parts table
-  const partsRows = (spec.parts || []).map(p => `
-    <tr>
-      <td>${escapeHtml(p.name)}</td>
-      <td>${escapeHtml(p.qty)}</td>
-      <td><span class="tag ${p.status === 'have' ? 'have' : 'need'}">${p.status === 'have' ? 'Have' : 'Need'}</span></td>
-      <td>${escapeHtml(p.notes)}</td>
-    </tr>`).join('');
-  document.getElementById('panel-parts').innerHTML = `
-    <table><thead><tr><th>Part</th><th>Qty</th><th>Status</th><th>Notes</th></tr></thead>
-    <tbody>${partsRows || '<tr><td colspan="4">No parts listed.</td></tr>'}</tbody></table>`;
+  document.getElementById('panel-parts').innerHTML = partsPanelHtml(spec);
 
   // Equipment table
   const eqRows = (spec.equipment || []).map(e => `
@@ -1505,7 +1524,7 @@ function renderSpec(spec, opts){
     <tr><td>${escapeHtml(m.name)}</td><td>${escapeHtml(m.qty)}</td><td>${escapeHtml(m.notes)}</td></tr>`).join('');
   document.getElementById('panel-materials').innerHTML = `
     <table><thead><tr><th>Material</th><th>Qty</th><th>Notes</th></tr></thead>
-    <tbody>${matRows || '<tr><td colspan="3">No materials listed.</td></tr>'}</tbody></table>`;
+    <tbody>${matRows || '<tr><td colspan="3">No materials listed.</td></tr>'}</tbody></table>` + cutListHtml(spec);
 
   // Procedure
   const stepsHtml = (spec.procedure || []).map((s, i) => `
@@ -1514,10 +1533,12 @@ function renderSpec(spec, opts){
       <div class="step-main">
         <div class="step-title">${escapeHtml(s.title)}<span class="step-time">${escapeHtml(s.est_time || '')}</span></div>
         <div class="step-desc">${escapeHtml(s.description)}</div>
+        ${stepExtrasHtml(s)}
         <div class="step-fig-slot" data-step="${i}"></div>
       </div>
     </div>`).join('');
-  document.getElementById('panel-procedure').innerHTML = (stepsHtml || '<p>No procedure listed.</p>') + '<div id="final-blueprints"></div>';
+  document.getElementById('panel-procedure').innerHTML = (stepsHtml ? MODE_SWITCH_HTML : '') + (stepsHtml || '<p>No procedure listed.</p>') + '<div id="final-blueprints"></div>';
+  applyMode(currentMode());
 
   // Notes
   const safety = (spec.safety_notes || []).map(n => `<li>${escapeHtml(n)}</li>`).join('');
@@ -2042,7 +2063,7 @@ const V = {
   labelLayer: null, labelLines: null, tooltipEl: null, infoEl: null,
   parts: [], pickables: [],
   theta: 0.75, phi: 1.08, radius: 300, target: null, R: 100, minR: 20, maxR: 2000,
-  explode: 0, mode: 'assembled', labelsOn: true,
+  explode: 0, mode: 'assembled', labelsOn: true, compassOn: true, compassGroup: null,
   selected: -1, hovered: -1, hidden: new Set(),
   dirty: false, raf: 0, anim: null, w: 0, h: 0, pendingFit: false, assembledBox: null, gridStep: 10,
   streaming: false, rec: null,
@@ -2327,6 +2348,7 @@ function initViewer(){
   V.guideGroup = new THREE.Group();
   V.scene.add(V.modelGroup, V.guideGroup);
   V.demoGroup = new THREE.Group(); V.scene.add(V.demoGroup);
+  V.compassGroup = new THREE.Group(); V.scene.add(V.compassGroup);
 
   bindViewerEvents(renderer.domElement);
   if (window.ResizeObserver) new ResizeObserver(() => onResize()).observe(wrap);
@@ -2412,6 +2434,7 @@ function render3D(rawParts){
   applyExplosion();
   applyFitNow();
   updateInfoPanel();
+  compassBuild();
   tlRefresh();
 }
 
@@ -2580,10 +2603,24 @@ function updateInfoPanel(){
 }
 
 // ---------- explosion + camera ----------
+function setPartFade(p, op){
+  if (p._fade === op) return; p._fade = op;
+  p.insts.forEach(i => i.group.traverse(n => {
+    const ms = n.material ? (Array.isArray(n.material) ? n.material : [n.material]) : [];
+    ms.forEach(m => {
+      if (m.userData._o === undefined){ m.userData._o = m.opacity; m.userData._t = m.transparent; }
+      if (op >= 1){ m.opacity = m.userData._o; m.transparent = m.userData._t; } else { m.transparent = true; m.opacity = m.userData._o * op; }
+      m.needsUpdate = true;
+    });
+  }));
+}
+
 function applyExplosion(){
   V.parts.forEach(p => {
     // in the build timeline only the parts added by the current step fly in; everything else sits assembled
-    const t = V.tl.on ? (V.tl.focus.has(p.index) ? 1 - V.tl.prog : 0) : V.explode;
+    const arriving = V.tl.on && V.tl.focus.has(p.index) && V.tl.prog < 1;
+    const t = V.tl.on ? (V.tl.focus.has(p.index) ? Math.pow(1 - V.tl.prog, 1.7) : 0) : V.explode;
+    setPartFade(p, arriving ? Math.min(1, 0.08 + V.tl.prog * 1.4) : 1);
     p.insts.forEach(i => {
       const m = instMatrix(i, p.offset, t);
       m.decompose(i.group.position, i.group.quaternion, i.group.scale);
@@ -3125,7 +3162,7 @@ function buildTimelineSteps(spec){
     // a part that was already there is not "new" again
     const fresh = new Set([...focus].filter(x => !built.has(x)));
     built = next;
-    steps.push({ title: s.title || `Step ${i + 1}`, description: s.description || '', est_time: s.est_time, callouts: Array.isArray(s.callouts) ? s.callouts.filter(Boolean) : [], focus: fresh, built: new Set(built), number: s.step_number ?? i + 1, view: s.view, demo: Array.isArray(s.demo) ? s.demo : [] });
+    steps.push({ title: s.title || `Step ${i + 1}`, description: s.description || '', est_time: s.est_time, callouts: Array.isArray(s.callouts) ? s.callouts.filter(Boolean) : [], focus: fresh, built: new Set(built), number: s.step_number ?? i + 1, view: s.view, demo: Array.isArray(s.demo) ? s.demo : [], done_when: s.done_when || '' });
   });
   // the AI did not name parts anywhere: spread the parts across the steps in order so the slider still builds something
   if (!built.size && steps.length > 1){
@@ -3170,7 +3207,7 @@ function tlSetStep(i, animate){
     const tgt = b.isEmpty() ? f.target : b.getCenter(new THREE.Vector3());
     animateTo({ explode: 0, target: tgt, radius: Math.max(f.radius * 0.55, 60) }, 900);
   }
-  const playDemo = () => (animate && st.demo && st.demo.length) ? demoPlay() : Promise.resolve();
+  const playDemo = () => (animate && V.demo.items.some(it => ['hand', 'move', 'pose', 'arrow'].includes(it.kind))) ? demoPlay() : Promise.resolve();
   const myToken = V.demo.token;
   if (tl.prog === 0) return new Promise(res => { tl.anim = { t0: performance.now(), dur: 1300, done: () => { if (V.demo.token !== myToken) return res(); playDemo().then(res); } }; tlSync(); applyHighlight(); requestRender(); });
   tlSync(); applyHighlight(); requestRender();
@@ -3193,7 +3230,8 @@ function tlSync(){
     cap.style.display = '';
     cap.innerHTML = `<div class="tl-cap-head">${tl.step === 0 || tl.step === last ? '' : 'STEP ' + escapeHtml(st.number) + ' · '}${escapeHtml(st.title)}${st.est_time ? ` <span>${escapeHtml(st.est_time)}</span>` : ''}</div>`
       + `<div class="tl-cap-body">${escapeHtml(st.description)}</div>`
-      + (st.demo && st.demo.length ? `<div class="tl-demo-hint">🖐 This step has a demonstration. It plays automatically. Press ▶ Step to watch it again.</div>` : '')
+      + (st.done_when ? `<div class="tl-done">&#10003; ${escapeHtml(st.done_when)}</div>` : '')
+      + (V.demo.items.some(it => ['hand', 'move', 'pose', 'arrow'].includes(it.kind)) ? `<div class="tl-demo-hint"><button type="button" class="tl-replay" data-act="replay">&#9654; Show me how again</button></div>` : '')
       + (st.callouts && st.callouts.length ? `<ul>${st.callouts.map(c => `<li>${escapeHtml(c)}</li>`).join('')}</ul>` : '');
   }
 }
@@ -3286,7 +3324,10 @@ async function tlRecord(range){
 
 (function bindTimeline(){
   const $ = id => document.getElementById(id);
-  $('tl-caption').addEventListener('click', e => e.currentTarget.classList.toggle('open'));
+  $('tl-caption').addEventListener('click', e => {
+    if (e.target.closest('[data-act="replay"]')){ e.stopPropagation(); const st = V.tl.steps && V.tl.steps[V.tl.step]; if (st){ demoBuild(st); demoPlay(); } return; }
+    e.currentTarget.classList.toggle('open');
+  });
   $('tl-caption').title = 'Click to show or hide the full text';
   document.querySelectorAll('#modelModeToggle .viewmode-btn').forEach(b => b.addEventListener('click', () => { tlStop(); tlSetMode(b.dataset.model === 'timeline'); }));
   $('tlSlider').addEventListener('input', e => { tlStop(); tlSetStep(Number(e.target.value), true); });
@@ -3419,7 +3460,14 @@ function demoBuild(st){
   const size = box.getSize(new THREE.Vector3());
   D.maxDim = Math.max(size.x, size.y, size.z, 30);
   const U = D.maxDim;
-  const actions = (Array.isArray(st.demo) ? st.demo : []).filter(a => a && typeof a === 'object' && a.type);
+  let actions = (Array.isArray(st.demo) ? st.demo : []).filter(a => a && typeof a === 'object' && a.type);
+  if (!actions.length && st.focus && st.focus.size){
+    // no written demonstration: point at the part this step adds
+    const first = V.parts[[...st.focus][0]];
+    if (first) actions = [
+      { type: 'arrow', part: first.name, anchor: 'top', offset_mm: { x: 0, y: U * 0.22, z: 0 }, to_part: first.name, to_anchor: 'top', to_offset_mm: { x: 0, y: U * 0.01, z: 0 }, text: 'Add: ' + demoShortName(first.name), start: 0.05, end: 0.5 },
+      { type: 'hand', gesture: 'point', from: 'above', part: first.name, anchor: 'top', offset_mm: { x: 0, y: U * 0.01, z: 0 }, start: 0.3, end: 0.95 }];
+  }
   const n = actions.length;
   const num = (v, d) => { v = Number(v); return Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : d; };
   const orange = new THREE.MeshBasicMaterial({ color: DEMO_COLOR, depthTest: false, transparent: true });
@@ -3517,6 +3565,10 @@ const demoEase = k => k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
 function demoUpdate(){
   const D = V.demo, items = D.items;
   if (!V.demoGroup) return;
+  if (V.compassGroup && V.compassGroup.children.length){
+    const k = 2 * Math.tan(degToRad(V.camera.fov) / 2) / Math.max(V.h, 1);
+    V.compassGroup.children.forEach(sp => { const h = sp.userData.hpx * k; sp.scale.set(h * sp.userData.aspect, h, 1); });
+  }
   if (!V.tl.on || !items.length){ V.demoGroup.visible = false; if (D.groundHidden){ if (V.ground) V.ground.visible = true; if (V.grid) V.grid.visible = true; D.groundHidden = false; } return; }
   V.demoGroup.visible = true;
   const rest = !D.active, t = rest ? 1 : D.t;
@@ -3555,6 +3607,172 @@ function demoPlay(){
   return new Promise(res => { D.t = 0; D.active = true; D.anim = { t0: performance.now(), dur: DEMO_MS, token, done: res }; requestRender(); });
 }
 
+// ============================================================
+// SHOPPING, CUT LIST, TEMPLATES, PRINT GUIDE, SKILL MODES, COMPASS
+// ============================================================
+const money = n => '$' + (Math.round((Number(n) || 0) * 100) / 100).toFixed(2).replace(/\.00$/, '');
+function shopLink(shop, name){
+  const q = encodeURIComponent(name), sh = String(shop || '').toLowerCase();
+  if (/jaycar/.test(sh)) return 'https://www.jaycar.com.au/search?q=' + q;
+  if (/bunnings/.test(sh)) return 'https://www.bunnings.com.au/search/products?q=' + q;
+  if (/amazon/.test(sh)) return 'https://www.amazon.com.au/s?k=' + q;
+  if (/aliexpress/.test(sh)) return 'https://www.aliexpress.com/wholesale?SearchText=' + q;
+  return 'https://www.google.com/search?q=' + encodeURIComponent(name + (shop ? ' ' + shop : ' buy Australia'));
+}
+function partsTotals(spec){
+  let total = 0, priced = 0, need = 0;
+  (spec.parts || []).forEach(p => { if (p.status === 'have') return; need++; const v = Number(p.price_aud); if (v > 0){ total += v * (Number(p.qty) || 1); priced++; } });
+  return { total, priced, need };
+}
+function partsPanelHtml(spec){
+  const parts = spec.parts || [];
+  const anyPrice = parts.some(p => Number(p.price_aud) > 0);
+  const rows = parts.map(p => {
+    const have = p.status === 'have', line = (Number(p.price_aud) || 0) * (Number(p.qty) || 1);
+    const buy = !have && p.name ? `<a href="${escapeHtml(shopLink(p.where_to_buy, p.name))}" target="_blank" rel="noopener">${escapeHtml(p.where_to_buy || 'Search')} &#8599;</a>` : '';
+    return `<tr><td>${escapeHtml(p.name)}</td><td>${escapeHtml(p.qty)}</td>
+      <td><span class="tag ${have ? 'have' : 'need'}">${have ? 'Have' : 'Need'}</span></td>
+      ${anyPrice ? `<td>${have ? '' : (line > 0 ? '~' + money(line) : '')}</td><td>${buy}</td>` : ''}
+      <td>${escapeHtml(p.notes)}${p.alternative ? `<div class="alt-swap">Swap idea: ${escapeHtml(p.alternative)}</div>` : ''}</td></tr>`;
+  }).join('');
+  const t = partsTotals(spec), cols = anyPrice ? 6 : 4;
+  return `<table><thead><tr><th>Part</th><th>Qty</th><th>Status</th>${anyPrice ? '<th>Guess (AUD)</th><th>Where</th>' : ''}<th>Notes</th></tr></thead>
+    <tbody>${rows || `<tr><td colspan="${cols}">No parts listed.</td></tr>`}</tbody></table>
+    ${t.need ? `<div class="shop-bar">${anyPrice ? `<strong>Shopping total: about ${money(t.total)}</strong> for the parts you need. This is only the AI's rough guess: press the button to find real prices and offers. ` : ''}
+      <button type="button" class="btn secondary" id="findPartsBtn">Find real prices &amp; offers (Part Finder)</button></div>` : ''}`;
+}
+function openPartFinder(){
+  const spec = state.currentSpec; if (!spec) return;
+  const list = (spec.parts || []).filter(p => p.status !== 'have').map(p => ({ name: p.name, qty: p.qty || 1, notes: p.notes || '' }));
+  const h = btoa(unescape(encodeURIComponent(JSON.stringify(list))));
+  window.open('https://ed13s.github.io/Part-Finder/#parts=' + encodeURIComponent(h), '_blank', 'noopener');
+}
+document.addEventListener('click', e => {
+  if (e.target.closest('#findPartsBtn')) openPartFinder();
+  if (e.target.closest('#printTemplatesBtn')) printDoc(templatesHtml(state.currentSpec), 'Full-size templates');
+});
+
+// ---- cut list + full-size templates (A4, shelf packed, millimetres) ----
+function cutPieces(spec){
+  const out = [];
+  (spec.cut_list || []).forEach(c => {
+    const L = Number(c.length_mm), W = Number(c.width_mm); if (!(L > 0 && W > 0)) return;
+    const n = Math.max(1, Math.min(40, Math.round(Number(c.qty) || 1)));
+    for (let k = 0; k < n; k++) out.push({ L, W, name: c.part || 'Piece', material: c.material || '', thick: c.thickness_mm, n: k + 1, of: n });
+  });
+  return out;
+}
+function cutListHtml(spec){
+  const cl = (spec.cut_list || []).filter(c => c && c.part);
+  if (!cl.length) return '';
+  const rows = cl.map(c => `<tr><td>${escapeHtml(c.part)}</td><td>${escapeHtml(c.material || '')}</td><td>${escapeHtml(c.qty || 1)}</td><td>${escapeHtml(c.length_mm || '')} &times; ${escapeHtml(c.width_mm || '')}${c.thickness_mm ? ' &times; ' + escapeHtml(c.thickness_mm) : ''} mm</td><td>${escapeHtml(c.notes || '')}</td></tr>`).join('');
+  return `<h3 class="sub-h">Cut list</h3>
+    <table><thead><tr><th>Piece</th><th>Material</th><th>Qty</th><th>Size (length &times; width &times; thickness)</th><th>Notes</th></tr></thead><tbody>${rows}</tbody></table>
+    <p class="cut-note"><button type="button" class="btn secondary" id="printTemplatesBtn">Print full-size templates</button> Prints plain rectangles at real size on A4. Choose <strong>Actual size / 100%</strong> in the print window and check the 100 mm bar with a ruler.</p>`;
+}
+function templatesHtml(spec){
+  const PW = 210, PH = 297, M = 10, GAP = 4;
+  const pieces = cutPieces(spec).sort((a, b) => Math.max(b.L, b.W) - Math.max(a.L, a.W));
+  const pages = []; let page = null;
+  const newPage = () => { page = { items: [], x: M, y: M, rowH: 0 }; pages.push(page); };
+  const big = [];
+  pieces.forEach(pc => {
+    let w = pc.L, h = pc.W;
+    if (w > PW - 2 * M && h <= PW - 2 * M){ [w, h] = [h, w]; }          // turn to fit the width
+    if (w > PW - 2 * M || h > PH - 2 * M){ big.push(pc); return; }
+    if (!page) newPage();
+    if (page.x + w > PW - M){ page.x = M; page.y += page.rowH + GAP; page.rowH = 0; }
+    if (page.y + h > PH - M - 18){ newPage(); }
+    page.items.push({ x: page.x, y: page.y, w, h, pc });
+    page.x += w + GAP; page.rowH = Math.max(page.rowH, h);
+  });
+  const rect = (it, scale, ox, oy) => {
+    const w = it.w * scale, h = it.h * scale, t = `${it.pc.name}${it.pc.of > 1 ? ` (${it.pc.n}/${it.pc.of})` : ''}`;
+    return `<g><rect x="${ox}" y="${oy}" width="${w}" height="${h}" fill="none" stroke="#000" stroke-width="0.4"/>
+      <text x="${ox + 2}" y="${oy + 5}" font-size="3.6" font-family="sans-serif">${escapeXmlAttr(t)}</text>
+      <text x="${ox + 2}" y="${oy + 9.5}" font-size="3" font-family="sans-serif" fill="#444">${it.pc.L} &#215; ${it.pc.W} mm${it.pc.thick ? ', ' + it.pc.thick + ' thick' : ''}${it.pc.material ? ', ' + escapeXmlAttr(it.pc.material) : ''}</text></g>`;
+  };
+  const bar = `<g><line x1="${M}" y1="${PH - M - 4}" x2="${M + 100}" y2="${PH - M - 4}" stroke="#000" stroke-width="0.6"/><line x1="${M}" y1="${PH - M - 6}" x2="${M}" y2="${PH - M - 2}" stroke="#000" stroke-width="0.6"/><line x1="${M + 100}" y1="${PH - M - 6}" x2="${M + 100}" y2="${PH - M - 2}" stroke="#000" stroke-width="0.6"/><text x="${M + 104}" y="${PH - M - 2.6}" font-size="3.4" font-family="sans-serif">This bar must measure 100 mm. Print at actual size (100%).</text></g>`;
+  const svgs = pages.map((pg, i) => `<svg class="sheet" xmlns="http://www.w3.org/2000/svg" width="210mm" height="297mm" viewBox="0 0 ${PW} ${PH}"><text x="${M}" y="6" font-size="3.4" font-family="sans-serif" fill="#444">${escapeXmlAttr(spec.project_title || 'Templates')} · template page ${i + 1} of ${pages.length}</text>${pg.items.map(it => rect(it, 1, it.x, it.y + 3)).join('')}${bar}</svg>`);
+  const bigHtml = big.length ? `<div class="sheet-note"><h3>Too big for one A4 page</h3><p>${big.map(b => `${escapeHtml(b.name)}: ${b.L} &times; ${b.W} mm`).join('<br>')}</p><p>Mark these out directly on your material with a ruler, or print them on a large-format printer.</p></div>` : '';
+  return (svgs.join('') || '<p>No cut pieces with sizes.</p>') + bigHtml;
+}
+function printDoc(bodyHtml, title){
+  const w = window.open('', '_blank');
+  if (!w){ alert('Your browser blocked the print window. Allow pop-ups for this page and try again.'); return; }
+  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>
+    @page { size: A4; margin: 10mm; } body { font: 14px/1.45 system-ui, sans-serif; color: #111; margin: 0; padding: 12px; }
+    h1 { font-size: 24px; margin: 0 0 4px; } h2 { font-size: 17px; margin: 22px 0 6px; border-bottom: 2px solid #111; padding-bottom: 3px; }
+    table { border-collapse: collapse; width: 100%; font-size: 12.5px; } th, td { border: 1px solid #999; padding: 4px 6px; text-align: left; vertical-align: top; }
+    .step { break-inside: avoid; margin: 0 0 14px; } .step h3 { margin: 0 0 3px; font-size: 15px; } .check { background: #eef7ee; border-left: 4px solid #2b8a3e; padding: 4px 8px; margin: 5px 0; }
+    .tip { background: #fff7e6; border-left: 4px solid #e08a00; padding: 4px 8px; margin: 5px 0; } img, svg { max-width: 100%; height: auto; } .sheet { display: block; page-break-after: always; break-after: page; }
+    .sheet:last-child { page-break-after: auto; } .noprint { background: #ffe9a8; padding: 8px 12px; margin-bottom: 12px; } @media print { .noprint { display: none; } body { padding: 0; } }
+    ${/template/i.test(title) ? 'body { padding: 0; }' : ''} .alt-swap { color: #555; font-size: 11.5px; }
+  </style></head><body><div class="noprint">Use <strong>Print</strong> (Ctrl/Cmd+P) and choose <em>Save as PDF</em> or your printer. <button onclick="window.print()">Print</button></div>${bodyHtml}</body></html>`);
+  w.document.close(); w.focus();
+}
+function stripInteractive(html){
+  const d = new DOMParser().parseFromString('<div>' + html + '</div>', 'text/html');
+  d.querySelectorAll('button, a, script, .bp-actions, .fig-actions').forEach(n => n.remove());
+  return d.body.firstChild.innerHTML;
+}
+function printGuide(){
+  const spec = state.currentSpec; if (!spec) return;
+  const t = partsTotals(spec), esc = escapeHtml, anyPrice = (spec.parts || []).some(p => Number(p.price_aud) > 0);
+  const buy = (spec.parts || []).filter(p => p.status !== 'have');
+  const have = (spec.parts || []).filter(p => p.status === 'have');
+  let h = `<h1>${esc(spec.project_title || 'Build guide')}</h1><p>${esc(spec.summary || '')}</p>`;
+  if (buy.length) h += `<h2>Shopping list</h2><table><tr><th>Part</th><th>Qty</th>${anyPrice ? '<th>Guess (AUD)</th><th>Where</th>' : ''}<th>Notes</th></tr>${buy.map(p => `<tr><td>${esc(p.name)}</td><td>${esc(p.qty)}</td>${anyPrice ? `<td>${Number(p.price_aud) > 0 ? '~' + money(p.price_aud * (p.qty || 1)) : ''}</td><td>${esc(p.where_to_buy || '')}</td>` : ''}<td>${esc(p.notes || '')}${p.alternative ? `<br><span class="alt-swap">Swap idea: ${esc(p.alternative)}</span>` : ''}</td></tr>`).join('')}</table>${anyPrice ? `<p><strong>Estimated total: about ${money(t.total)}</strong></p>` : ''}`;
+  if (have.length) h += `<p><strong>You already have:</strong> ${have.map(p => esc(p.name)).join(', ')}.</p>`;
+  if ((spec.equipment || []).length) h += `<h2>Tools</h2><ul>${spec.equipment.map(e => `<li><strong>${esc(e.name)}</strong>: ${esc(e.purpose || '')}</li>`).join('')}</ul>`;
+  if ((spec.materials || []).length) h += `<h2>Materials</h2><ul>${spec.materials.map(m => `<li>${esc(m.name)}${m.qty ? ' (' + esc(m.qty) + ')' : ''}${m.notes ? ': ' + esc(m.notes) : ''}</li>`).join('')}</ul>`;
+  h += cutListHtml(spec).replace(/<p class="cut-note">[\s\S]*$/, '');
+  h += '<h2>Steps</h2>';
+  (spec.procedure || []).forEach((s, i) => {
+    const slot = document.querySelector(`.step-fig-slot[data-step="${i}"]`);
+    h += `<div class="step"><h3>Step ${esc(s.step_number ?? i + 1)}: ${esc(s.title)} <small>${esc(s.est_time || '')}</small></h3><div>${esc(s.description)}</div>
+      ${s.why ? `<div><em>Why:</em> ${esc(s.why)}</div>` : ''}${s.beginner_tip ? `<div class="tip"><strong>Tip:</strong> ${esc(s.beginner_tip)}</div>` : ''}
+      ${s.done_when ? `<div class="check"><strong>You're done when:</strong> ${esc(s.done_when)}</div>` : ''}${slot ? stripInteractive(slot.innerHTML) : ''}</div>`;
+  });
+  const fin = document.getElementById('final-blueprints'); if (fin && fin.innerHTML.trim()) h += '<h2>Finished build</h2>' + stripInteractive(fin.innerHTML);
+  if ((spec.safety_notes || []).length) h += `<h2>Safety</h2><ul>${spec.safety_notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>`;
+  const cut = cutPieces(spec).length ? '<h2 style="page-break-before:always">Full-size templates</h2>' + templatesHtml(spec) : '';
+  printDoc(h + cut, (spec.project_title || 'Build guide') + ' guide');
+}
+
+// ---- skill modes: beginner / standard / expert ----
+function stepExtrasHtml(s){
+  return (s.why ? `<div class="step-why only-beginner"><strong>Why:</strong> ${escapeHtml(s.why)}</div>` : '')
+    + (s.beginner_tip ? `<div class="step-tip only-beginner"><strong>Tip:</strong> ${escapeHtml(s.beginner_tip)}</div>` : '')
+    + (s.done_when ? `<div class="step-done not-expert"><strong>&#10003; You're done when:</strong> ${escapeHtml(s.done_when)}</div>` : '');
+}
+function currentMode(){ try { return localStorage.getItem('makespec_mode') || 'standard'; } catch(e){ return 'standard'; } }
+function applyMode(m){
+  try { localStorage.setItem('makespec_mode', m); } catch(e){}
+  const pn = document.getElementById('panel-procedure'); if (!pn) return;
+  pn.dataset.mode = m;
+  pn.querySelectorAll('.mode-switch button').forEach(b => b.classList.toggle('active', b.dataset.mode === m));
+}
+document.addEventListener('click', e => { const b = e.target.closest('.mode-switch button'); if (b) applyMode(b.dataset.mode); });
+const MODE_SWITCH_HTML = `<div class="mode-switch" role="group" aria-label="How much explanation">
+  <span>Explanation:</span><button type="button" data-mode="beginner">Beginner</button><button type="button" data-mode="standard">Standard</button><button type="button" data-mode="expert">Expert</button></div>`;
+
+// ---- compass: FRONT / BACK / LEFT / RIGHT / on the 3D floor ----
+function compassBuild(){
+  if (!V.compassGroup) return;
+  while (V.compassGroup.children.length){ const o = V.compassGroup.children[0]; V.compassGroup.remove(o); if (o.material){ if (o.material.map) o.material.map.dispose(); o.material.dispose(); } }
+  const spec = state.currentSpec, ax = spec && spec.front_axis;
+  if (!V.compassOn || !/^[+-][xz]$/.test(ax || '') || !V.parts.length) return;
+  const f = new THREE.Vector3(ax[1] === 'x' ? 1 : 0, 0, ax[1] === 'z' ? 1 : 0).multiplyScalar(ax[0] === '-' ? -1 : 1);
+  const r = new THREE.Vector3().crossVectors(f, new THREE.Vector3(0, 1, 0));
+  const box = unionBox(0, true), c = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3());
+  const reach = d => Math.abs(d.x) * sz.x / 2 + Math.abs(d.z) * sz.z / 2 + Math.max(sz.x, sz.z) * 0.18;
+  [['FRONT', f], ['BACK', f.clone().negate()], ['RIGHT', r], ['LEFT', r.clone().negate()]].forEach(([t, d]) => {
+    const sp = demoLabelSprite(t, { px: 22, scale: 0.5, border: '#7ad07a', bg: 'rgba(20,50,30,0.9)' });
+    sp.position.copy(c).addScaledVector(d, reach(d)); sp.position.y = box.min.y;
+    sp.renderOrder = 900; V.compassGroup.add(sp);
+  });
+}
 // ---------- part cards below the model ----------
 function partCardHTML(p){
   return `
@@ -3637,6 +3855,10 @@ document.getElementById('viewPresetToggle').addEventListener('click', e => {
   if (btn && V.inited) setView(btn.dataset.view);
 });
 
+document.getElementById('compassToggle').addEventListener('click', e => {
+  V.compassOn = !V.compassOn; e.currentTarget.classList.toggle('active', V.compassOn); e.currentTarget.setAttribute('aria-pressed', V.compassOn);
+  compassBuild(); requestRender();
+});
 document.getElementById('labelsToggle').addEventListener('click', () => {
   V.labelsOn = !V.labelsOn;
   syncControls();
@@ -3855,7 +4077,13 @@ function specGaps(spec){
   const electronic = !!(spec.circuit || spec.code) || parts.some(p => ELECTRONICS_RE.test(`${p.name || ''} ${p.notes || ''}`));
   gaps.circuit = electronic && !(spec.circuit && (spec.circuit.components || []).length);
   gaps.code = electronic && !(spec.code && (spec.code.files || []).length) && parts.some(p => /esp32|esp8266|arduino|pico|raspberry|microcontroller/i.test(p.name || ''));
-  gaps.any = gaps.model.length > 0 || gaps.steps || gaps.demo || gaps.circuit || gaps.code;
+  const textBits = [...proc.map(s => `${s.description || ''} ${(s.callouts || []).join(' ')}`), ...parts.map(p => p.notes || '')].join(' ');
+  gaps.words = /\b[xyz]\s*=\s*[-+]?\d|\([-+]?\d+\s*,\s*[-+]?\d+\s*,\s*[-+]?\d+\)/i.test(textBits);
+  gaps.axis = parts.length > 0 && parts.some(p => Array.isArray(p.primitives) && p.primitives.length) && !spec.front_axis;
+  gaps.extras = proc.length > 0 && !proc.some(s => s.done_when || s.why);
+  gaps.shop = parts.some(p => p.status !== 'have') && !parts.some(p => Number(p.price_aud) > 0);
+  gaps.cut = spec.cut_list === undefined && parts.length > 0;
+  gaps.any = gaps.words || gaps.axis || gaps.extras || gaps.shop || gaps.cut || gaps.model.length > 0 || gaps.steps || gaps.demo || gaps.circuit || gaps.code;
   return gaps;
 }
 
@@ -3867,6 +4095,11 @@ function showUpgradeBanner(spec){
   const items = [];
   if (g.model.length) items.push(`a detailed 3D model (${g.model.length === (spec.parts || []).length ? 'all parts are plain blocks' : g.model.length + ' part' + (g.model.length === 1 ? ' is' : 's are') + ' plain blocks'}), with exploded view and print / visual split`);
   if (g.steps) items.push('blueprint pictures that match each step and the build timeline');
+  if (g.words) items.push('step instructions rewritten in plain English (no x/y/z numbers)');
+  if (g.axis) items.push('a front / back / left / right compass for the 3D view');
+  if (g.extras) items.push('a "why", a tip and a "you\'re done when" check for each step');
+  if (g.shop) items.push('rough prices, where to buy and a shopping total');
+  if (g.cut) items.push('a cut list with full-size printable templates (if the build uses cut sheet material)');
   if (g.demo) items.push('animated demonstrations of the tricky steps (hand, arrows and labels)');
   if (g.circuit) items.push('a circuit diagram and WireFrame schematic');
   if (g.code) items.push('starter code');
@@ -3874,10 +4107,10 @@ function showUpgradeBanner(spec){
   el.style.display = '';
 }
 
-const UPGRADE_KEYS_PART = ['primitives', 'instances', 'position_mm', 'rotation_deg', 'explode_offset_mm', 'printable', 'color_hex'];
-const UPGRADE_KEYS_STEP = ['diagram', 'focus_parts', 'parts_in_view', 'view', 'exploded', 'callouts', 'demo'];
+const UPGRADE_KEYS_PART = ['price_aud', 'where_to_buy', 'alternative', 'primitives', 'instances', 'position_mm', 'rotation_deg', 'explode_offset_mm', 'printable', 'color_hex'];
+const UPGRADE_KEYS_STEP = ['diagram', 'focus_parts', 'parts_in_view', 'view', 'exploded', 'callouts', 'demo', 'why', 'beginner_tip', 'done_when'];
 
-function mergeUpgrade(orig, ai){
+function mergeUpgrade(orig, ai, rewrite){
   const out = JSON.parse(JSON.stringify(orig));
   const norm = n => String(n || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
   const aiParts = (ai.parts || []).slice(), used = new Set();
@@ -3900,8 +4133,11 @@ function mergeUpgrade(orig, ai){
     if (!a) return s;
     const m = { ...s };
     UPGRADE_KEYS_STEP.forEach(k => { if (a[k] != null) m[k] = a[k]; });
+    if (rewrite && a.description) m.description = a.description;
     return m;
   });
+  if (ai.front_axis && !out.front_axis) out.front_axis = ai.front_axis;
+  if (out.cut_list === undefined) out.cut_list = Array.isArray(ai.cut_list) ? ai.cut_list : [];
   if (!(out.circuit && (out.circuit.components || []).length) && ai.circuit && (ai.circuit.components || []).length) out.circuit = ai.circuit;
   if (!(out.code && (out.code.files || []).length) && ai.code && (ai.code.files || []).length) out.code = ai.code;
   return out;
@@ -3914,10 +4150,15 @@ async function upgradeDesign(){
   const want = [];
   if (g.model.length) want.push('For EVERY part: primitives (a detailed multi-solid model), printable, position_mm, rotation_deg, explode_offset_mm, color_hex. Follow the modelling rules and real-world sizes.');
   if (g.steps || g.model.length) want.push('For EVERY procedure step: diagram, focus_parts and parts_in_view (exact part names, growing as the build progresses), view, exploded and callouts.');
+  if (g.words) want.push('Rewrite every procedure step description and callout that uses coordinates or axis letters (x = 110mm, z = -16mm, (0,12,5)) into plain-English positions a person would say ("about 11 cm back from the nose", "on the left side"). Keep every other fact and the meaning exactly the same. Return the rewritten text in description and callouts.');
+  if (g.axis) want.push('Set front_axis (which way the front/nose of the product points in the 3D coordinates).');
+  if (g.extras) want.push('For EVERY step add why, beginner_tip and done_when.');
+  if (g.shop) want.push('For EVERY part add price_aud (per unit, Australian dollars, 0 if the builder has it), where_to_buy and alternative.');
+  if (g.cut) want.push('Add cut_list: every flat piece cut from sheet or stock with real dimensions (empty array if nothing is cut).');
   if (g.demo) want.push('For each procedure step that is a technique a beginner could get wrong (balancing the centre of gravity, bending, sanding, gluing, soldering, aligning, trimming, testing), add a demo array following the demo rules, using exact part names. Skip simple steps.');
   if (g.circuit) want.push('Add the circuit object (components with real pin names, connections).');
   if (g.code) want.push('Add the code object (complete starter program whose pins match the circuit).');
-  const msg = `This is an existing build spec saved with an older version of MakeSpec. Upgrade it. Keep project_title, summary, every part's name, qty, status and notes, equipment, materials, procedure titles and descriptions, safety_notes and open_questions exactly as they are (same wording, same order). Only add what is missing:\n- ${want.join('\n- ')}\nReturn the complete spec JSON.\n\nExisting spec:\n${JSON.stringify(spec)}`;
+  const msg = `This is an existing build spec saved with an older version of MakeSpec. Upgrade it. Keep project_title, summary, every part's name, qty, status and notes, equipment, materials, procedure titles and descriptions (except where an item below says to rewrite them), safety_notes and open_questions exactly as they are (same wording, same order). Only add what is missing:\n- ${want.join('\n- ')}\nReturn the complete spec JSON.\n\nExisting spec:\n${JSON.stringify(spec)}`;
   btn.disabled = true; st.className = 'status'; st.textContent = '';
   streamUI.begin('upgrade'); state.onText = streamUI.feed;
   askNotifyPermission();
@@ -3926,7 +4167,7 @@ async function upgradeDesign(){
     state.messages = [];
     const ai = await callAI(msg);
     streamUI.end(); state.onText = null; streamUI.cache = {};
-    const merged = mergeUpgrade(spec, ai);
+    const merged = mergeUpgrade(spec, ai, g.words);
     renderSpec(merged);
     els.revHistory.insertAdjacentHTML('afterbegin', `<div><strong>Upgrade</strong> (${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}): added 3D model, pictures and circuit from the latest MakeSpec</div>`);
     st.className = 'status ok'; st.textContent = 'Upgraded.';
@@ -3939,6 +4180,7 @@ async function upgradeDesign(){
   }
 }
 document.getElementById('upgradeBtn').addEventListener('click', upgradeDesign);
+document.getElementById('printGuideBtn').addEventListener('click', printGuide);
 
 function setBusy(button, statusEl, busy, busyText){
   button.disabled = busy;
