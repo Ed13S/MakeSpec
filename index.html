@@ -621,6 +621,7 @@
   <div>
     <div class="brand">MAKE<span>SPEC</span></div>
     <div class="tagline">Describe the build. Get the parts, materials, procedure, and a live 3D layout.</div>
+    <div class="tagline" id="macDownloadWrap" style="margin-top:6px"><a id="macDownload" href="https://github.com/Ed13S/MakeSpec/releases/latest/download/MakeSpec.dmg" download="MakeSpec.dmg">Download the Mac app (.dmg)</a></div>
   </div>
   <div class="stampgrid">
     <div><span class="label">Sheet</span><span class="value">1 of 1</span></div>
@@ -802,6 +803,8 @@
         <button class="btn secondary" id="printGuideBtn">Print guide / save PDF</button>
         <button class="btn secondary" id="exportBtn">Save project (.spec)</button>
         <button class="btn secondary" id="importBtn">Open project (.spec)</button>
+        <button class="btn secondary" id="driveSaveBtn">Save to Google Drive</button>
+        <button class="btn secondary" id="driveOpenBtn">Open from Google Drive</button>
         <input type="file" id="importFile" accept=".spec,.json,application/json" style="display: none;">
       </div>
     </div>
@@ -4257,10 +4260,11 @@ els.reviseBtn.addEventListener('click', async () => {
 // ============================================================
 // IMPORT / EXPORT ENGINE (Uniform Bidirectional State via JSON)
 // ============================================================
-els.exportBtn.addEventListener('click', () => {
-  if (!state.currentSpec) return;
-  
-  const packageData = {
+function projectFileName(){
+  return `${(state.currentSpec.project_title || 'project').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'project'}.spec`;
+}
+function buildProjectPackage(){
+  return {
     format: "makespec/1",
     makespec_version: "2.2.0",
     form_inputs: {
@@ -4278,12 +4282,111 @@ els.exportBtn.addEventListener('click', () => {
       history_html: els.revHistory.innerHTML
     }
   };
+}
 
-  const blob = new Blob([JSON.stringify(packageData, null, 2)], { type: 'application/x-makespec+json' });
+els.exportBtn.addEventListener('click', () => {
+  if (!state.currentSpec) return;
+  const blob = new Blob([JSON.stringify(buildProjectPackage(), null, 2)], { type: 'application/x-makespec+json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `${(state.currentSpec.project_title || 'project').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'project'}.spec`;
+  a.download = projectFileName();
   a.click();
+});
+
+// ============================================================
+// GOOGLE DRIVE SAVE / OPEN (Google Identity Services, drive.file scope)
+// Paste your OAuth Web client ID below (Google Cloud Console > Credentials).
+// Add this site's address under "Authorized JavaScript origins".
+// ============================================================
+const GOOGLE_CLIENT_ID = 'YOUR_CLIENT_ID.apps.googleusercontent.com';
+const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
+let driveToken = null, driveTokenExpiry = 0, driveClient = null;
+
+if (/Electron/i.test(navigator.userAgent)) {
+  // Google sign-in does not work inside the desktop app window
+  ['driveSaveBtn','driveOpenBtn'].forEach(id => document.getElementById(id).style.display = 'none');
+  document.getElementById('macDownloadWrap').style.display = 'none';
+}
+
+function loadGis(){
+  return new Promise((resolve, reject) => {
+    if (window.google && google.accounts && google.accounts.oauth2) return resolve();
+    const sc = document.createElement('script');
+    sc.src = 'https://accounts.google.com/gsi/client';
+    sc.onload = resolve; sc.onerror = () => reject(new Error('Could not load Google sign-in. Check your connection.'));
+    document.head.appendChild(sc);
+  });
+}
+async function driveAuth(){
+  if (GOOGLE_CLIENT_ID.startsWith('YOUR_CLIENT_ID')) throw new Error('Google Drive is not set up yet: add an OAuth client ID to GOOGLE_CLIENT_ID in index.html.');
+  if (driveToken && Date.now() < driveTokenExpiry - 30000) return driveToken;
+  await loadGis();
+  return new Promise((resolve, reject) => {
+    driveClient = driveClient || google.accounts.oauth2.initTokenClient({
+      client_id: GOOGLE_CLIENT_ID, scope: DRIVE_SCOPE, callback: () => {}
+    });
+    driveClient.callback = (r) => {
+      if (r.error) return reject(new Error('Google sign-in failed: ' + r.error));
+      driveToken = r.access_token; driveTokenExpiry = Date.now() + (r.expires_in || 3600) * 1000;
+      resolve(driveToken);
+    };
+    driveClient.requestAccessToken({ prompt: driveToken ? '' : 'select_account' });
+  });
+}
+async function driveFetch(url, opts = {}){
+  const t = await driveAuth();
+  const res = await fetch(url, { ...opts, headers: { ...(opts.headers || {}), Authorization: 'Bearer ' + t } });
+  if (!res.ok) throw new Error('Google Drive error ' + res.status);
+  return res;
+}
+async function driveFind(name){
+  const q = encodeURIComponent(`name='${name.replace(/'/g, "\\'")}' and trashed=false`);
+  const r = await driveFetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name)&spaces=drive`);
+  return (await r.json()).files || [];
+}
+document.getElementById('driveSaveBtn').addEventListener('click', async () => {
+  if (!state.currentSpec) { alert('Generate a spec first, then save it.'); return; }
+  const btn = document.getElementById('driveSaveBtn'), label = btn.textContent;
+  try {
+    btn.disabled = true; btn.textContent = 'Saving…';
+    const name = projectFileName();
+    const existing = (await driveFind(name))[0];
+    const meta = existing ? {} : { name, mimeType: 'application/json' };
+    const boundary = 'ms' + Date.now();
+    const body = `--${boundary}\r\nContent-Type: application/json\r\n\r\n${JSON.stringify(meta)}\r\n--${boundary}\r\nContent-Type: application/json\r\n\r\n${JSON.stringify(buildProjectPackage())}\r\n--${boundary}--`;
+    const url = existing
+      ? `https://www.googleapis.com/upload/drive/v3/files/${existing.id}?uploadType=multipart`
+      : 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart';
+    await driveFetch(url, { method: existing ? 'PATCH' : 'POST', headers: { 'Content-Type': 'multipart/related; boundary=' + boundary }, body });
+    btn.textContent = 'Saved to Drive ✓';
+    setTimeout(() => { btn.textContent = label; }, 2500);
+  } catch (err) { alert(err.message); btn.textContent = label; }
+  finally { btn.disabled = false; }
+});
+document.getElementById('driveOpenBtn').addEventListener('click', async () => {
+  try {
+    const r = await driveFetch(`https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent("name contains '.spec' and trashed=false")}&orderBy=modifiedTime desc&pageSize=30&fields=files(id,name,modifiedTime)`);
+    const files = (await r.json()).files || [];
+    if (!files.length) { alert('No MakeSpec projects found in your Google Drive yet. Save one first.'); return; }
+    const wrap = document.createElement('div');
+    wrap.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px';
+    const box = document.createElement('div');
+    box.style.cssText = 'background:#fff;border:1px solid #000;border-radius:4px;max-width:420px;width:100%;max-height:70vh;overflow:auto;padding:16px;font-family:inherit';
+    box.innerHTML = '<h3 style="margin:0 0 10px">Open from Google Drive</h3>';
+    files.forEach(f => {
+      const b = document.createElement('button');
+      b.className = 'btn secondary'; b.style.cssText = 'display:block;width:100%;text-align:left;margin-bottom:6px';
+      b.textContent = f.name + '  ·  ' + new Date(f.modifiedTime).toLocaleDateString();
+      b.onclick = async () => {
+        try { const rr = await driveFetch(`https://www.googleapis.com/drive/v3/files/${f.id}?alt=media`); loadSpecText(await rr.text()); wrap.remove(); }
+        catch (e) { alert(e.message); }
+      };
+      box.appendChild(b);
+    });
+    const c = document.createElement('button'); c.className = 'btn secondary'; c.textContent = 'Cancel'; c.onclick = () => wrap.remove();
+    box.appendChild(c); wrap.appendChild(box); document.body.appendChild(wrap);
+    wrap.addEventListener('click', e => { if (e.target === wrap) wrap.remove(); });
+  } catch (err) { alert(err.message); }
 });
 
 function triggersImportSelector() {
