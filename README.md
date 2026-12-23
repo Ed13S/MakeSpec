@@ -6,7 +6,7 @@ MakeSpec turns a plain-English project idea ("a desk lamp that dims when it gets
 
 - a **parts list** that separates what you already have from what you need to buy
 - **tools, materials and step-by-step instructions**, each step with its own blueprint-style picture
-- a **3D model** you can spin around, pull apart (exploded view) and download
+- a **3D model** you can spin around, pull apart (exploded view) and download, with a **fitted printable enclosure**
 - a **circuit diagram** and **starter code** for projects with electronics
 - **safety notes** and open questions to think about before you start
 
@@ -38,6 +38,15 @@ Parts are marked *Have* or *Need* based on what you told it you own. Instruction
 - **Downloads:**
   - Printable parts as **STL** files (one at a time, as one assembly, or a zip). They come out flat on the print bed, ready for a slicer.
   - The **whole model** (every part, with colours) as **.glb** or **.obj**, for Blender, Fusion, 3D viewers, or a quick look on a phone.
+
+### Enclosure (merged from Enclosure Generator)
+Under the 3D model, the **Enclosure** section fits a printable two-part case around the parts you can see.
+
+- It measures the real sizes and positions of your parts, then builds a **base and lid** with a gap you choose, **screw posts with lid screws**, and **standoffs** that hold circuit boards off the floor.
+- **Openings are found for you** where connectors (USB, jacks), buttons, LEDs and displays reach the edge. Untick any you don't want.
+- You **see it in the 3D model** (and in the exploded view) with **width, depth and height marked on it**, plus a table showing the closest wall for each part, a print-bed check and a rough plastic weight.
+- The case is added to the parts list, the **Parts to print** cards, and the STL / GLB / OBJ downloads. **Download OpenSCAD (.scad)** gives an editable version built from the same numbers.
+- It is saved in your `.spec` file, and refitted automatically when you use **Request Changes**.
 
 ### Circuit and code
 For projects with electronics you also get a wiring diagram, a connection table, per-part pinouts and a complete starter program whose pin names match the circuit.

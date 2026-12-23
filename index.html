@@ -613,6 +613,27 @@
     .spinner { animation: none; }
     .btn:hover, .tab:hover { transform: none; }
   }
+  /* ---- enclosure designer ---- */
+  #dim-layer { position: absolute; inset: 0; pointer-events: none; z-index: 2; overflow: hidden; }
+  .dim-label { position: absolute; transform: translate(-50%, -50%); background: #fff; color: var(--copper-dark); border: 1px solid var(--copper); border-radius: 4px; padding: 1px 6px; font-family: var(--mono); font-size: 0.72rem; font-weight: 700; white-space: nowrap; box-shadow: 0 1px 3px rgba(17,27,36,0.18); }
+  #enclosure-panel { margin-top: 8px; }
+  .enc-controls { display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center; margin: 10px 0; }
+  .enc-field { display: flex; align-items: center; gap: 8px; font-family: var(--mono); font-size: 0.78rem; color: var(--ink-soft); }
+  .enc-field input { width: 76px; padding: 5px 7px; border: 1px solid var(--ink-faint); border-radius: 4px; font-family: var(--mono); }
+  .enc-check { display: block; font-size: 0.86rem; margin: 3px 0; }
+  .enc-check em { color: var(--ink-faint); font-style: normal; }
+  details.enc-box { border: 1px solid var(--paper-deep); border-radius: 6px; background: #fff; margin: 8px 0; padding: 6px 12px; }
+  details.enc-box summary { cursor: pointer; font-family: var(--mono); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--ink-soft); }
+  .enc-list { margin-top: 6px; max-height: 220px; overflow: auto; }
+  .enc-actions { margin-top: 12px; }
+  .enc-dims { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; margin: 16px 0 8px; }
+  .enc-dims div { border: 1px solid var(--paper-deep); border-radius: 6px; background: #fff; padding: 8px 12px; }
+  .enc-dims span { display: block; font-family: var(--mono); font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-faint); }
+  .enc-dims strong { font-size: 0.92rem; }
+  .enc-checks, .enc-warn { list-style: none; padding: 0; margin: 8px 0; font-size: 0.86rem; }
+  .enc-ok { color: #1d6b4a; } .enc-bad { color: var(--danger, #b3261e); font-weight: 600; }
+  .enc-warn li { color: #8a5a00; font-size: 0.82rem; }
+  .enc-table { width: 100%; margin-top: 8px; }
 </style>
 </head>
 <body>
@@ -775,6 +796,7 @@
             <button type="button" class="viewmode-btn" data-view="top">Top</button>
           </div>
           <button type="button" class="viewmode-btn standalone active" id="labelsToggle" aria-pressed="true">Labels</button>
+          <button type="button" class="viewmode-btn standalone active" id="dimsToggle" aria-pressed="true" title="Show width, depth and height on the model">Dimensions</button>
           <button type="button" class="viewmode-btn standalone active" id="compassToggle" aria-pressed="true" title="Show which way is front, back, left and right">Compass</button>
         </div>
         <div class="preview-toolbar sub">
@@ -790,9 +812,11 @@
           <div id="label-layer"><svg id="label-lines" xmlns="http://www.w3.org/2000/svg"></svg></div>
           <div class="part-tooltip" id="partTooltip"></div>
           <div id="part-info"></div>
+          <div id="dim-layer"></div>
           <div id="tl-caption" style="display:none"></div>
         </div>
         <div id="part-hint">Drag to orbit · right-drag or Shift-drag to pan · scroll to zoom · double-click to reset · click a part, its label or its card to isolate it. Parts are built from simple solids sized from the AI's stated dimensions, so it is good for checking fit and layout, but it is not an engineered CAD model.</div>
+        <div id="enclosure-panel"></div>
         <div id="part-sections"></div>
       </div>
       <div class="tabpanel" id="panel-diagrams"></div>
@@ -2195,10 +2219,15 @@ function primitiveGeometries(q){
     case 'plate': case 'rounded_box': {
       const corner = numOr(q.corner_radius, shape === 'rounded_box' ? Math.min(w, d) * 0.1 : 0);
       const s = roundedRectShape(w, d, corner);
-      (Array.isArray(q.holes) ? q.holes : []).slice(0, 60).forEach(ho => {
+      (Array.isArray(q.holes) ? q.holes : []).slice(0, 80).forEach(ho => {
         if (!ho) return;
         const hp = new THREE.Path();
-        hp.absarc(numOr(ho.x, 0), -numOr(ho.z, 0), Math.max(numOr(ho.radius, 1.5), 0.2), 0, Math.PI * 2, true);
+        if (numOr(ho.w, 0) > 0 && numOr(ho.d, 0) > 0){          // rectangular opening (used by the enclosure)
+          const hx = numOr(ho.x, 0), hy = -numOr(ho.z, 0), hw = ho.w / 2, hd = ho.d / 2;
+          hp.moveTo(hx - hw, hy - hd); hp.lineTo(hx + hw, hy - hd); hp.lineTo(hx + hw, hy + hd); hp.lineTo(hx - hw, hy + hd); hp.closePath();
+        } else {
+          hp.absarc(numOr(ho.x, 0), -numOr(ho.z, 0), Math.max(numOr(ho.radius, 1.5), 0.2), 0, Math.PI * 2, true);
+        }
         s.holes.push(hp);
       });
       geos.push(slab(s, h));
@@ -2240,7 +2269,7 @@ function buildPartTemplate(part){
   const mats = new Map();
   part.materials = [];
   part.edgeMat = new THREE.LineBasicMaterial({ color: 0x18232d, transparent: true, opacity: 0.62 });
-  part.prims.slice(0, 40).forEach(q => {
+  part.prims.slice(0, 160).forEach(q => {
     const color = isHexColor(q.color_hex) ? q.color_hex : part.color;
     let mat = mats.get(color);
     if (!mat){
@@ -2352,6 +2381,7 @@ function initViewer(){
   V.scene.add(V.modelGroup, V.guideGroup);
   V.demoGroup = new THREE.Group(); V.scene.add(V.demoGroup);
   V.compassGroup = new THREE.Group(); V.scene.add(V.compassGroup);
+  V.dimGroup = new THREE.Group(); V.scene.add(V.dimGroup); V.dimsOn = true; V.dims = { items: [] };
 
   bindViewerEvents(renderer.domElement);
   if (window.ResizeObserver) new ResizeObserver(() => onResize()).observe(wrap);
@@ -2363,6 +2393,7 @@ function initViewer(){
 
 function disposeScene(){
   demoClear();
+  encDimsClear();
   V.parts.forEach(p => {
     if (p.template) p.template.traverse(o => { if (o.geometry) o.geometry.dispose(); });
     (p.materials || []).forEach(m => m.dispose());
@@ -2439,6 +2470,7 @@ function render3D(rawParts){
   updateInfoPanel();
   compassBuild();
   tlRefresh();
+  try { encDimsBuild(); encPanelRender(); } catch(e){ console.warn('Enclosure panel failed:', e); }
 }
 
 function buildGroundAndLights(){
@@ -2744,6 +2776,7 @@ function tick(now){
     updateCamera();
     V.renderer.render(V.scene, V.camera);
     updateLabels();
+    encDimsUpdate();
     if (V.rec) V.rec.draw();
   }
   if ((animating || V.dirty || V.rec) && !V.raf) V.raf = requestAnimationFrame(tick);
@@ -3824,6 +3857,514 @@ function renderPartSections(){
   });
 }
 
+// ============================================================
+// ENCLOSURE DESIGNER
+// Fits a printable two-part case (base + lid) around the real parts in the 3D model.
+// Merged in from the standalone Enclosure Generator: the geometry is built here from the actual
+// part sizes and positions, so what you see in the viewer is exactly what gets exported.
+// ============================================================
+const ENC_DEF = { wall: 2.4, clearance: 3.6, posts: true, vents: false, replaceSketch: true, bed: 220 };
+const ENC_SKIP_RE = /screw|\bnuts?\b|bolt|washer|standoff|spacer|wire|cable|jumper|solder|glue|tape|heat.?shrink|adhesive|filament|plywood|timber|dowel/i;
+const ENC_SKETCH_RE = /enclosure|\bcase\b|housing|\bbox\b|\blid\b|\bcover\b|\bshell\b/i;
+const ENC_TOP_RE = /display|oled|lcd|screen|\bled\b|button|switch|knob|potentiometer|encoder|joystick|buzzer|speaker|camera|lens|sensor/i;
+const ENC_ROUND = ['cylinder', 'tube', 'cone', 'sphere', 'hemisphere', 'torus'];
+const ENC_POST_R = 2.8, ENC_POST_BORE = 1.05, ENC_POST_IN = 1.6, ENC_SCREW_HOLE = 1.4;
+const ENC_COLOR = '#3d7f72';
+
+function encRaw(spec){ return (spec.parts || []).filter(x => x && typeof x === 'object'); }
+function encParams(spec){ return Object.assign({}, ENC_DEF, (spec && spec.enclosure && spec.enclosure.params) || {}); }
+function encSet(patch){
+  const spec = state.currentSpec; if (!spec) return;
+  spec.enclosure = spec.enclosure || {};
+  Object.assign(spec.enclosure, patch);
+}
+function encInstBox(p, inst){ return p.bbox.clone().applyMatrix4(instMatrix(inst, null, 0)); }
+
+function encClassify(spec){
+  const raws = encRaw(spec), gen = [], sketch = [], cand = [];
+  V.parts.forEach(p => {
+    const raw = raws[p.index] || {};
+    if (raw.generated === 'enclosure') gen.push(p);
+    else if (p.printable && ENC_SKETCH_RE.test(p.name)) sketch.push(p);
+    else if (!ENC_SKIP_RE.test(p.name)) cand.push(p);
+  });
+  return { gen, sketch, cand };
+}
+
+// ---------- find where connectors, buttons, LEDs and displays reach the case wall ----------
+function encDetect(housed, I, c){
+  const tol = c + 0.8, found = [];
+  const wallW = { x: I.z1 - I.z0, z: I.x1 - I.x0 }, Hin = I.y1 - I.y0;
+  housed.forEach(p => {
+    const topOK = ENC_TOP_RE.test(p.name), isDisplay = /display|oled|lcd|screen/i.test(p.name);
+    p.template.updateMatrixWorld(true);
+    p.insts.forEach(inst => {
+      const M = instMatrix(inst, null, 0);
+      p.template.children.forEach((g, k) => {
+        const b = new THREE.Box3().setFromObject(g).applyMatrix4(M);
+        if (b.isEmpty()) return;
+        const q = p.prims[k] || {}, s = b.getSize(new THREE.Vector3());
+        const faces = [
+          { face: '+x', dist: I.x1 - b.max.x, depth: s.x, u: [b.min.z, b.max.z], v: [b.min.y, b.max.y], span: wallW.x },
+          { face: '-x', dist: b.min.x - I.x0, depth: s.x, u: [b.min.z, b.max.z], v: [b.min.y, b.max.y], span: wallW.x },
+          { face: '+z', dist: I.z1 - b.max.z, depth: s.z, u: [b.min.x, b.max.x], v: [b.min.y, b.max.y], span: wallW.z },
+          { face: '-z', dist: b.min.z - I.z0, depth: s.z, u: [b.min.x, b.max.x], v: [b.min.y, b.max.y], span: wallW.z },
+          { face: 'top', dist: I.y1 - b.max.y, depth: s.y, u: [b.min.x, b.max.x], v: [b.min.z, b.max.z], span: wallW.z }
+        ];
+        faces.forEach(f => {
+          if (f.dist > tol || f.dist < -0.5) return;
+          const w = f.u[1] - f.u[0], h = f.v[1] - f.v[0];
+          if (f.face === 'top'){
+            if (!topOK) return;
+            if (w > 0.8 * (I.x1 - I.x0) && h > 0.8 * (I.z1 - I.z0)) return;
+          } else {
+            if (f.depth > 25) return;                 // long strips and boards are not ports
+            if (w > 0.6 * f.span) return;
+            if (h < 1) return;
+          }
+          let rw = w + 1, rh = h + 1, round = false, r = 0;
+          if (ENC_ROUND.includes(q.shape) && Math.abs(w - h) < 0.6){ round = true; r = Math.max(w, h) / 2 + 0.4; }
+          else if (f.face === 'top' && isDisplay && w > 12 && h > 12){ const m = Math.min(3, w * 0.15); rw = w - 2 * m; rh = h - 2 * m; }
+          rw = Math.max(rw, 3); rh = Math.max(rh, 3);
+          found.push({ face: f.face, u: (f.u[0] + f.u[1]) / 2, v: (f.v[0] + f.v[1]) / 2, w: rw, h: rh, round, r, part: p.name });
+        });
+      });
+    });
+  });
+  // merge overlapping openings on the same face into one
+  const out = [];
+  found.forEach(a => {
+    for (const m of out){
+      if (m.face !== a.face) continue;
+      const mw = m.round ? m.r * 2 : m.w, mh = m.round ? m.r * 2 : m.h, aw = a.round ? a.r * 2 : a.w, ah = a.round ? a.r * 2 : a.h;
+      if (Math.abs(m.u - a.u) < (mw + aw) / 2 + 1 && Math.abs(m.v - a.v) < (mh + ah) / 2 + 1){
+        const u0 = Math.min(m.u - mw / 2, a.u - aw / 2), u1 = Math.max(m.u + mw / 2, a.u + aw / 2);
+        const v0 = Math.min(m.v - mh / 2, a.v - ah / 2), v1 = Math.max(m.v + mh / 2, a.v + ah / 2);
+        m.u = (u0 + u1) / 2; m.v = (v0 + v1) / 2; m.w = u1 - u0; m.h = v1 - v0; m.round = false;
+        if (!m.part.split(', ').includes(a.part)) m.part += ', ' + a.part;
+        return;
+      }
+    }
+    out.push(Object.assign({}, a));
+  });
+  out.forEach(o => { o.id = `${o.face}:${Math.round(o.u)},${Math.round(o.v)}`; });
+  return out;
+}
+
+// ---------- the whole plan: sizes, posts, standoffs, cutouts, checks ----------
+function encCompute(spec, params){
+  const cls = encClassify(spec), en = spec.enclosure || {};
+  const housed = cls.cand.filter(p => !en.housed || en.housed.includes(p.name));
+  const res = { cls, housed, plan: null, warnings: [] };
+  if (!housed.length){ res.warnings.push('Tick at least one part to house.'); return res; }
+
+  const t = clamp(numOr(params.wall, 2.4), 1.2, 6);
+  let c = clamp(numOr(params.clearance, 3.6), 0.5, 15);
+  if (params.posts && c < 3.6){ c = 3.6; res.warnings.push('Gap raised to 3.6 mm so the screw posts clear the parts.'); }
+
+  const U = new THREE.Box3();
+  housed.forEach(p => p.insts.forEach(i => U.union(encInstBox(p, i))));
+  const I = { x0: U.min.x - c, x1: U.max.x + c, y0: U.min.y - c, y1: U.max.y + c, z0: U.min.z - c, z1: U.max.z + c };
+  const O = { x0: I.x0 - t, x1: I.x1 + t, y0: I.y0 - t, y1: I.y1 + t, z0: I.z0 - t, z1: I.z1 + t };
+  const Win = I.x1 - I.x0, Din = I.z1 - I.z0, Hin = I.y1 - I.y0;
+  const plan = {
+    t, c, I, O, U, Win, Din, Hin,
+    W: O.x1 - O.x0, D: O.z1 - O.z0, Hb: t + Hin, H: Hin + 2 * t,
+    cx: (I.x0 + I.x1) / 2, cz: (I.z0 + I.z1) / 2, posts: [], standoffs: [], cutouts: [], notes: []
+  };
+
+  if (params.posts){
+    [-1, 1].forEach(sx => [-1, 1].forEach(sz => plan.posts.push({ x: plan.cx + sx * (Win / 2 - ENC_POST_IN), z: plan.cz + sz * (Din / 2 - ENC_POST_IN) })));
+  }
+
+  // standoffs under circuit boards so they are held off the floor
+  const seen = new Set();
+  housed.forEach(p => {
+    p.template.updateMatrixWorld(true);
+    p.insts.forEach(inst => {
+      const M = instMatrix(inst, null, 0);
+      p.template.children.forEach(g => {
+        const b = new THREE.Box3().setFromObject(g).applyMatrix4(M), s = b.getSize(new THREE.Vector3());
+        if (s.y > 3.2 || s.x < 18 || s.z < 14 || b.min.y > U.min.y + 1.5) return;   // only the lowest flat layer is a board
+        const gap = b.min.y - I.y0;
+        if (gap < 0.8) return;
+        [[b.min.x + 3, b.min.z + 3], [b.max.x - 3, b.min.z + 3], [b.min.x + 3, b.max.z - 3], [b.max.x - 3, b.max.z - 3]].forEach(([x, z]) => {
+          const key = Math.round(x) + ',' + Math.round(z);
+          if (!seen.has(key)){ seen.add(key); plan.standoffs.push({ x, z, gap }); }
+        });
+      });
+    });
+  });
+
+  // openings: detected, minus the ones the user turned off
+  const off = new Set(en.off || []);
+  const detected = encDetect(housed, I, c);
+  detected.forEach(d => { d.on = !off.has(d.id); });
+  plan.detected = detected;
+  plan.cutouts = detected.filter(d => d.on).map(d => encClampCutout(d, plan, res.warnings)).filter(Boolean);
+
+  plan.vents = params.vents ? encVents(plan) : [];
+  if (params.vents && !plan.vents.length) res.warnings.push('No free space on the lid for vent slots.');
+  if (!params.posts) res.warnings.push('Without screw posts the lid has nothing holding it on: use glue, tape or a friction fit.');
+
+  // checks
+  plan.fit = housed.map(p => {
+    const b = new THREE.Box3(); p.insts.forEach(i => b.union(encInstBox(p, i)));
+    const gaps = [b.min.x - I.x0, I.x1 - b.max.x, b.min.z - I.z0, I.z1 - b.max.z, I.y1 - b.max.y];
+    const s = b.getSize(new THREE.Vector3());
+    return { name: p.name, size: s, gap: Math.min(...gaps), floorGap: b.min.y - I.y0 };
+  });
+  const bed = numOr(params.bed, 220);
+  plan.checks = [
+    { ok: t >= 1.2, text: `Wall ${fmtMM(t)} mm${t >= 2 ? '' : ' (thin: use 2 mm or more for a sturdy case)'}` },
+    { ok: plan.W <= bed && plan.D <= bed, text: `Footprint ${fmtMM(plan.W)} × ${fmtMM(plan.D)} mm ${plan.W <= bed && plan.D <= bed ? 'fits' : 'is bigger than'} a ${bed} mm print bed` },
+    { ok: plan.Hb <= 250, text: `Base height ${fmtMM(plan.Hb)} mm${plan.Hb <= 250 ? '' : ' is taller than most printers can do'}` },
+    { ok: plan.fit.every(f => f.gap >= 0.5), text: 'Every housed part clears the walls and lid' }
+  ];
+  // plastic estimate (solid volume, then a typical hollow-print factor)
+  const area = d => d.round ? Math.PI * d.r * d.r : d.w * d.h;
+  const holes = plan.cutouts.reduce((a, d) => a + area(d) * t, 0);
+  const posts = plan.posts.length * Math.PI * (ENC_POST_R ** 2 - ENC_POST_BORE ** 2) * Hin * 0.75;
+  const stand = plan.standoffs.reduce((a, s) => a + Math.PI * 4 * s.gap, 0);
+  const vBase = plan.W * plan.D * plan.Hb - Win * Din * Hin - holes * 0.8 + posts + stand;
+  const vLid = plan.W * plan.D * t - holes * 0.2;
+  plan.volumeCm3 = (vBase + vLid) / 1000;
+  plan.gramsPLA = plan.volumeCm3 * 1.24 * 0.6;
+  res.plan = plan;
+  return res;
+}
+
+// keep an opening inside the wall or lid it cuts through, with a margin so the print stays solid
+function encClampCutout(d, plan, warnings){
+  const M = 0.8, out = Object.assign({}, d);
+  let lu0, lu1, lv0, lv1;
+  if (d.face === 'top'){ lu0 = plan.I.x0 - 0 + M; lu1 = plan.I.x1 - M; lv0 = plan.I.z0 + M; lv1 = plan.I.z1 - M; }
+  else if (d.face === '+x' || d.face === '-x'){ lu0 = plan.I.z0 + M; lu1 = plan.I.z1 - M; lv0 = plan.I.y0 + M; lv1 = plan.I.y1 - M; }
+  else { lu0 = plan.I.x0 + M; lu1 = plan.I.x1 - M; lv0 = plan.I.y0 + M; lv1 = plan.I.y1 - M; }
+  const w = d.round ? d.r * 2 : d.w, h = d.round ? d.r * 2 : d.h;
+  let u0 = d.u - w / 2, u1 = d.u + w / 2, v0 = d.v - h / 2, v1 = d.v + h / 2;
+  const cu0 = Math.max(u0, lu0), cu1 = Math.min(u1, lu1), cv0 = Math.max(v0, lv0), cv1 = Math.min(v1, lv1);
+  if (cu1 - cu0 < 1.5 || cv1 - cv0 < 1.5) { warnings.push(`Skipped an opening on the ${d.face} side (${d.part}): it would leave no wall around it.`); return null; }
+  if (cu0 !== u0 || cu1 !== u1 || cv0 !== v0 || cv1 !== v1){
+    warnings.push(`An opening for ${d.part} was trimmed to keep material around the edge.`);
+    out.round = false;
+  }
+  out.u = (cu0 + cu1) / 2; out.v = (cv0 + cv1) / 2; out.w = cu1 - cu0; out.h = cv1 - cv0;
+  return out;
+}
+
+function encVents(plan){
+  // rows of slots placed in whatever lid space is free of openings and screw holes
+  const pitch = 4, margin = 4, blocked = [];
+  plan.cutouts.filter(d => d.face === 'top').forEach(d => { const w = d.round ? d.r * 2 : d.w, h = d.round ? d.r * 2 : d.h; blocked.push([d.u - w / 2 - 2.5, d.u + w / 2 + 2.5, d.v - h / 2 - 2.5, d.v + h / 2 + 2.5]); });
+  plan.posts.forEach(p => blocked.push([p.x - 5, p.x + 5, p.z - 5, p.z + 5]));
+  const out = [], x0 = plan.I.x0 + margin, x1 = plan.I.x1 - margin;
+  for (let z = plan.I.z0 + margin + 1; z <= plan.I.z1 - margin - 1 && out.length < 12; z += pitch){
+    // free x-intervals on this row
+    let free = [[x0, x1]];
+    blocked.forEach(([bx0, bx1, bz0, bz1]) => {
+      if (z + 0.8 < bz0 || z - 0.8 > bz1) return;
+      free = free.flatMap(([a, b]) => (bx1 <= a || bx0 >= b) ? [[a, b]] : [[a, Math.min(b, bx0)], [Math.max(a, bx1), b]]).filter(([a, b]) => b - a > 0.1);
+    });
+    free.sort((p, q) => (q[1] - q[0]) - (p[1] - p[0]));
+    if (free.length && free[0][1] - free[0][0] >= 8){
+      const len = Math.min(18, free[0][1] - free[0][0]);
+      out.push({ u: (free[0][0] + free[0][1]) / 2, v: z, w: len, h: 1.6 });
+    }
+  }
+  return out;
+}
+
+// ---------- turn the plan into parts of the spec (so the viewer, exploded view and every export just work) ----------
+function encHole(d, centerU, centerV, mapV){
+  // hole in plate-local coordinates; plate local x = horizontal, local z = vertical (mapV flips world y)
+  const lx = d.u - centerU, lz = mapV(d.v, centerV);
+  return d.round ? { x: lx, z: lz, radius: d.r } : { x: lx, z: lz, w: d.w, d: d.h };
+}
+
+function encMakeParts(plan, params){
+  const { t, I, O, Win, Din, Hin, W, D, cx, cz } = plan;
+  const wallCy = (I.y0 + I.y1) / 2, relY = y => y - O.y0;
+  const prims = [{ shape: 'plate', w: W, d: D, h: t, x: 0, y: t / 2, z: 0 }];
+  const sideHoles = face => plan.cutouts.filter(d => d.face === face);
+  const wallV = (v, cy) => cy - v;
+  // front/back walls (run along x)
+  [['+z', 1], ['-z', -1]].forEach(([face, s]) => {
+    prims.push({ shape: 'plate', w: Win, d: Hin, h: t, x: 0, y: relY(wallCy), z: s * (D / 2 - t / 2), rx: 90,
+      holes: sideHoles(face).map(d => encHole(d, cx, wallCy, wallV)) });
+  });
+  // left/right walls (run along z, full depth so the corners close)
+  [['+x', 1], ['-x', -1]].forEach(([face, s]) => {
+    prims.push({ shape: 'plate', w: D, d: Hin, h: t, x: s * (W / 2 - t / 2), y: relY(wallCy), z: 0, rx: 90, rz: 90,
+      holes: sideHoles(face).map(d => encHole(d, cz, wallCy, wallV)) });
+  });
+  plan.posts.forEach(p => prims.push({ shape: 'tube', radius: ENC_POST_R, inner_radius: ENC_POST_BORE, h: Hin, x: p.x - cx, y: relY(wallCy), z: p.z - cz }));
+  plan.standoffs.forEach(s => prims.push({ shape: 'cylinder', radius: 2, h: s.gap, x: s.x - cx, y: t + s.gap / 2, z: s.z - cz }));
+
+  const lidHoles = plan.posts.map(p => ({ x: p.x - cx, z: p.z - cz, radius: ENC_SCREW_HOLE }));
+  plan.cutouts.filter(d => d.face === 'top').forEach(d => lidHoles.push(d.round ? { x: d.u - cx, z: d.v - cz, radius: d.r } : { x: d.u - cx, z: d.v - cz, w: d.w, d: d.h }));
+  (plan.vents || []).forEach(v => lidHoles.push({ x: v.u - cx, z: v.v - cz, w: v.w, d: v.h }));
+
+  const lift = Math.max(30, Hin * 0.9);
+  const sz = (a, b) => `${fmtMM(a)} × ${fmtMM(b)}`;
+  const common = { qty: 1, status: 'need', printable: true, generated: 'enclosure', price_aud: 0, where_to_buy: '', alternative: '', color_hex: ENC_COLOR, rotation_deg: { x: 0, y: 0, z: 0 } };
+  const parts = [
+    Object.assign({}, common, { name: 'Enclosure base', position_mm: { x: cx, y: O.y0, z: cz }, primitives: prims, explode_offset_mm: { x: 0, y: 0, z: 0 },
+      notes: `Outer ${sz(W, D)} × ${fmtMM(plan.Hb)} mm, ${fmtMM(t)} mm walls. Holds the parts ${fmtMM(plan.c)} mm clear of every wall${plan.posts.length ? ', with four screw posts' : ''}${plan.standoffs.length ? ' and board standoffs' : ''}. Print floor-down.` }),
+    Object.assign({}, common, { name: 'Enclosure lid', position_mm: { x: cx, y: I.y1, z: cz },
+      primitives: [{ shape: 'plate', w: W, d: D, h: t, x: 0, y: t / 2, z: 0, holes: lidHoles }], explode_offset_mm: { x: 0, y: lift, z: 0 },
+      notes: `Flat ${sz(W, D)} × ${fmtMM(t)} mm lid with ${plan.cutouts.filter(d => d.face === 'top').length} opening(s)${plan.vents && plan.vents.length ? ' and vent slots' : ''}. Print flat on the bed.` })
+  ];
+  if (plan.posts.length){
+    parts.push({ name: 'Lid screw M2.5 × 8 mm', qty: 4, status: 'need', printable: false, generated: 'enclosure', price_aud: 0.2, where_to_buy: 'Bunnings',
+      alternative: 'Any self-tapping screw about 2.5 mm thick and 8 mm long', color_hex: '#9aa7b3', rotation_deg: { x: 0, y: 0, z: 0 },
+      notes: 'Goes through the lid into the screw posts (pilot hole about 2.1 mm).',
+      position_mm: { x: 0, y: I.y1 + t, z: 0 },
+      primitives: [{ shape: 'cylinder', radius: 2.3, h: 1.6, x: 0, y: 0.8, z: 0 }, { shape: 'cylinder', radius: 1.25, h: 8, x: 0, y: -4, z: 0 }],
+      instances: plan.posts.map(p => ({ position_mm: { x: p.x, y: I.y1 + t, z: p.z }, rotation_deg: { x: 0, y: 0, z: 0 } })),
+      explode_offset_mm: { x: 0, y: lift + 16, z: 0 } });
+  }
+  return parts;
+}
+
+// ---------- fit / remove ----------
+function encFit(){
+  const spec = state.currentSpec; if (!spec || !V.parts.length) return;
+  const params = encParams(spec), res = encCompute(spec, params);
+  const status = document.getElementById('encStatus');
+  if (!res.plan){ if (status){ status.className = 'status err'; status.textContent = res.warnings[0] || 'Nothing to fit.'; } return; }
+  const raws = encRaw(spec), drop = new Set(res.cls.gen.map(p => p.index));
+  if (params.replaceSketch) res.cls.sketch.forEach(p => drop.add(p.index));
+  spec.parts = raws.filter((r, i) => !drop.has(i)).concat(encMakeParts(res.plan, params));
+  encSet({ params, fitted: true });
+  renderSpec(spec);
+  const st = document.getElementById('encStatus');
+  if (st){ st.className = 'status ok'; st.textContent = 'Enclosure fitted. Check it in the 3D view.'; }
+  const tab = document.querySelector('.tab[data-tab="preview"]');
+  if (tab && !tab.classList.contains('active')) tab.click();
+}
+
+function encRemove(){
+  const spec = state.currentSpec; if (!spec) return;
+  const cls = encClassify(spec), drop = new Set(cls.gen.map(p => p.index));
+  spec.parts = encRaw(spec).filter((r, i) => !drop.has(i));
+  encSet({ fitted: false });
+  renderSpec(spec);
+}
+
+// ---------- panel under the 3D model ----------
+function encNum(id, label, val, min, max, step){
+  return `<label class="enc-field"><span>${label}</span><input type="number" id="${id}" value="${val}" min="${min}" max="${max}" step="${step}"></label>`;
+}
+function encPlanHtml(res, params, fitted){
+  const plan = res.plan;
+  if (!plan) return `<p class="diagram-empty">${escapeHtml(res.warnings[0] || '')}</p>`;
+  const S = (a, b, c2) => `${fmtMM(a)} × ${fmtMM(b)} × ${fmtMM(c2)} mm`;
+  const rows = plan.fit.map(f => `<tr><td>${escapeHtml(f.name)}</td><td>${S(f.size.x, f.size.y, f.size.z)}</td><td>${fmtMM(f.gap)} mm</td><td class="${f.gap >= 0.5 ? 'enc-ok' : 'enc-bad'}">${f.gap >= 0.5 ? 'Fits' : 'Too tight'}</td></tr>`).join('');
+  return `
+    <div class="enc-dims">
+      <div><span>Outside (W × D × H)</span><strong>${S(plan.W, plan.D, plan.H)}</strong></div>
+      <div><span>Inside</span><strong>${S(plan.Win, plan.Din, plan.Hin)}</strong></div>
+      <div><span>Walls / lid</span><strong>${fmtMM(plan.t)} mm</strong></div>
+      <div><span>Plastic (rough)</span><strong>${fmtMM(plan.volumeCm3)} cm³ · ~${Math.round(plan.gramsPLA)} g PLA</strong></div>
+    </div>
+    <ul class="enc-checks">${plan.checks.map(c2 => `<li class="${c2.ok ? 'enc-ok' : 'enc-bad'}">${c2.ok ? '✓' : '✗'} ${escapeHtml(c2.text)}</li>`).join('')}</ul>
+    ${res.warnings.length ? `<ul class="enc-warn">${[...new Set(res.warnings)].map(w => `<li>${escapeHtml(w)}</li>`).join('')}</ul>` : ''}
+    <table class="enc-table"><thead><tr><th>Housed part</th><th>Size</th><th>Closest wall</th><th>Fit</th></tr></thead><tbody>${rows}</tbody></table>
+    ${fitted ? '' : '<p class="parts-sub">Not added to the model yet. Press Fit enclosure to see it in 3D.</p>'}`;
+}
+
+function encPanelRender(){
+  const host = document.getElementById('enclosure-panel');
+  if (!host) return;
+  const spec = state.currentSpec;
+  if (!spec || !V.parts.length || V.streaming){ host.innerHTML = ''; return; }
+  const params = encParams(spec), en = spec.enclosure || {};
+  const res = encCompute(spec, params), cls = res.cls, fitted = cls.gen.length > 0;
+  const housedNames = new Set(res.housed.map(p => p.name));
+  const partBoxes = cls.cand.map((p, i) => `<label class="enc-check"><input type="checkbox" data-enc-part="${escapeHtml(p.name)}" ${housedNames.has(p.name) ? 'checked' : ''}> ${escapeHtml(p.name)}${p.qty > 1 ? ' ×' + p.qty : ''}</label>`).join('');
+  const det = (res.plan && res.plan.detected) || [];
+  const faceName = { '+x': 'right wall', '-x': 'left wall', '+z': 'front/back wall (+z)', '-z': 'front/back wall (−z)', top: 'lid' };
+  const cutBoxes = det.map(d => `<label class="enc-check"><input type="checkbox" data-enc-cut="${escapeHtml(d.id)}" ${d.on ? 'checked' : ''}> ${faceName[d.face]}: ${d.round ? 'Ø' + fmtMM(d.r * 2) : fmtMM(d.w) + ' × ' + fmtMM(d.h)} mm <em>for ${escapeHtml(d.part)}</em></label>`).join('');
+  const sketchNote = cls.sketch.length ? `<label class="enc-check"><input type="checkbox" id="encReplace" ${params.replaceSketch ? 'checked' : ''}> Replace the AI's rough enclosure (${cls.sketch.map(p => escapeHtml(p.name)).join(', ')})</label>` : '';
+  host.innerHTML = `
+    <h3 class="parts-heading print">Enclosure <span class="count">${fitted ? 'fitted' : 'not fitted'}</span></h3>
+    <p class="parts-sub">Builds a two-part printable case around the real parts in the model above: base, lid, screw posts and board standoffs, with openings where connectors, buttons, LEDs and displays reach the edge. The result is added to the model, the parts to print and the exports (STL, GLB, OBJ), and also saved as an OpenSCAD file.</p>
+    <div class="enc-controls">
+      ${encNum('encWall', 'Wall (mm)', params.wall, 1.2, 6, 0.2)}
+      ${encNum('encClear', 'Gap round parts (mm)', params.clearance, 0.5, 15, 0.5)}
+      ${encNum('encBed', 'Print bed (mm)', params.bed, 100, 500, 10)}
+      <label class="enc-check"><input type="checkbox" id="encPosts" ${params.posts ? 'checked' : ''}> Screw posts and lid screws</label>
+      <label class="enc-check"><input type="checkbox" id="encVents" ${params.vents ? 'checked' : ''}> Vent slots in the lid</label>
+      ${sketchNote}
+    </div>
+    <details class="enc-box" open><summary>Parts to house (${cls.cand.length})</summary><div class="enc-list">${partBoxes || '<em>No parts to house.</em>'}</div></details>
+    <details class="enc-box" ${det.length ? 'open' : ''}><summary>Openings found (${det.length})</summary><div class="enc-list">${cutBoxes || '<em>None found. Connectors need to reach the edge of the parts to be detected.</em>'}</div></details>
+    <div class="actions enc-actions">
+      <button type="button" class="btn" id="encFitBtn">${fitted ? 'Refit enclosure' : 'Fit enclosure'}</button>
+      <button type="button" class="btn secondary" id="encScadBtn" ${res.plan ? '' : 'disabled'}>Download OpenSCAD (.scad)</button>
+      ${fitted ? '<button type="button" class="btn secondary" id="encRemoveBtn">Remove enclosure</button>' : ''}
+      <span class="status" id="encStatus"></span>
+    </div>
+    <div class="enc-report">${encPlanHtml(res, params, fitted)}</div>`;
+
+  const upd = patch => { encSet({ params: Object.assign(encParams(state.currentSpec), patch) }); encPanelRender(); };
+  host.querySelector('#encWall').addEventListener('change', e => upd({ wall: clamp(numOr(e.target.value, 2.4), 1.2, 6) }));
+  host.querySelector('#encClear').addEventListener('change', e => upd({ clearance: clamp(numOr(e.target.value, 3.6), 0.5, 15) }));
+  host.querySelector('#encBed').addEventListener('change', e => upd({ bed: clamp(numOr(e.target.value, 220), 100, 500) }));
+  host.querySelector('#encPosts').addEventListener('change', e => upd({ posts: e.target.checked }));
+  host.querySelector('#encVents').addEventListener('change', e => upd({ vents: e.target.checked }));
+  const rep = host.querySelector('#encReplace'); if (rep) rep.addEventListener('change', e => upd({ replaceSketch: e.target.checked }));
+  host.querySelectorAll('[data-enc-part]').forEach(cb => cb.addEventListener('change', () => {
+    const names = [...host.querySelectorAll('[data-enc-part]')].filter(x => x.checked).map(x => x.dataset.encPart);
+    encSet({ housed: names }); encPanelRender();
+  }));
+  host.querySelectorAll('[data-enc-cut]').forEach(cb => cb.addEventListener('change', () => {
+    const off = [...host.querySelectorAll('[data-enc-cut]')].filter(x => !x.checked).map(x => x.dataset.encCut);
+    encSet({ off }); encPanelRender();
+  }));
+  host.querySelector('#encFitBtn').addEventListener('click', encFit);
+  const rm = host.querySelector('#encRemoveBtn'); if (rm) rm.addEventListener('click', encRemove);
+  const sb = host.querySelector('#encScadBtn');
+  if (sb) sb.addEventListener('click', () => { const r = encCompute(state.currentSpec, encParams(state.currentSpec)); if (r.plan) downloadBlob(encScad(r.plan, encParams(state.currentSpec)), `${specSlug()}_enclosure.scad`, 'text/plain'); });
+}
+
+// ---------- OpenSCAD export (same numbers as the 3D model; Z up, origin at the middle of the footprint) ----------
+function encScad(plan, params){
+  const n = v => (Math.round(v * 100) / 100).toString();
+  const { t, I, O, Win, Din, Hin, W, D, Hb, cx, cz } = plan;
+  const sx = x => n(x - cx), sy = z => n(-(z - cz)), sz = y => n(y - O.y0);
+  const sideCut = d => {
+    const th = n(t + 2);
+    if (d.face === 'top') return null;
+    if (d.face === '+x' || d.face === '-x'){
+      const x = (d.face === '+x' ? I.x1 : I.x0) + (d.face === '+x' ? 1 : -1) * t / 2;
+      return d.round
+        ? `translate([${sx(x)}, ${sy(d.u)}, ${sz(d.v)}]) rotate([0,90,0]) cylinder(h=${th}, r=${n(d.r)}, center=true, $fn=48);`
+        : `translate([${sx(x)}, ${sy(d.u)}, ${sz(d.v)}]) cube([${th}, ${n(d.w)}, ${n(d.h)}], center=true);`;
+    }
+    const z = (d.face === '+z' ? I.z1 : I.z0) + (d.face === '+z' ? 1 : -1) * t / 2;
+    return d.round
+      ? `translate([${sx(d.u)}, ${sy(z)}, ${sz(d.v)}]) rotate([90,0,0]) cylinder(h=${th}, r=${n(d.r)}, center=true, $fn=48);`
+      : `translate([${sx(d.u)}, ${sy(z)}, ${sz(d.v)}]) cube([${n(d.w)}, ${th}, ${n(d.h)}], center=true);`;
+  };
+  const topCut = d => d.round
+    ? `translate([${sx(d.u)}, ${sy(d.v)}, -1]) cylinder(h=${n(t + 2)}, r=${n(d.r)}, $fn=48);`
+    : `translate([${sx(d.u)}, ${sy(d.v)}, ${n((t + 2) / 2 - 1)}]) cube([${n(d.w)}, ${n(d.h)}, ${n(t + 2)}], center=true);`;
+  const sideCuts = plan.cutouts.map(sideCut).filter(Boolean).map(s => '    ' + s).join('\n') || '    // none';
+  const topCuts = plan.cutouts.filter(d => d.face === 'top').map(topCut).map(s => '    ' + s).join('\n') || '    // none';
+  const vents = (plan.vents || []).map(v => `    translate([${sx(v.u)}, ${sy(v.v)}, ${n((t + 2) / 2 - 1)}]) cube([${n(v.w)}, ${n(v.h)}, ${n(t + 2)}], center=true);`).join('\n') || '    // none';
+  const posts = plan.posts.map(p => `    translate([${sx(p.x)}, ${sy(p.z)}, ${n(t)}]) difference(){ cylinder(h=${n(Hin)}, r=${ENC_POST_R}, $fn=40); translate([0,0,-1]) cylinder(h=${n(Hin + 2)}, r=${ENC_POST_BORE}, $fn=24); }`).join('\n') || '    // none';
+  const stand = plan.standoffs.map(s => `    translate([${sx(s.x)}, ${sy(s.z)}, ${n(t - 0.01)}]) cylinder(h=${n(s.gap + 0.01)}, r=2, $fn=24);`).join('\n') || '    // none';
+  const screwHoles = plan.posts.map(p => `    translate([${sx(p.x)}, ${sy(p.z)}, -1]) cylinder(h=${n(t + 2)}, r=${ENC_SCREW_HOLE}, $fn=24);`).join('\n') || '    // none';
+  return `// ${(state.currentSpec && state.currentSpec.project_title) || 'Project'}: enclosure
+// Generated by MakeSpec from the real part sizes. All sizes in millimetres.
+// Open in OpenSCAD (openscad.org), press F6 to render, then export STL.
+
+show = "print";   // "print" = base and lid side by side, "assembled", "base" or "lid"
+
+wall = ${n(t)};            // wall, floor and lid thickness
+W = ${n(W)};               // outside width  (x)
+D = ${n(D)};               // outside depth  (y)
+Hin = ${n(Hin)};           // inside height
+Hb = ${n(Hb)};             // base height (floor + walls)
+Win = W - 2 * wall;
+Din = D - 2 * wall;
+
+module base(){
+  difference(){
+    translate([-W/2, -D/2, 0]) cube([W, D, Hb]);
+    translate([-Win/2, -Din/2, wall]) cube([Win, Din, Hin + 1]);
+    // openings for connectors and buttons
+${sideCuts}
+  }
+  // screw posts for the lid
+${posts}
+  // standoffs that hold circuit boards off the floor
+${stand}
+}
+
+module lid(){
+  difference(){
+    translate([-W/2, -D/2, 0]) cube([W, D, wall]);
+    // lid screw holes
+${screwHoles}
+    // display, LED and button openings
+${topCuts}
+    // vent slots
+${vents}
+  }
+}
+
+if (show == "base") base();
+else if (show == "lid") lid();
+else if (show == "assembled"){ base(); translate([0, 0, Hb]) lid(); }
+else { base(); translate([W + 8, 0, 0]) lid(); }
+`;
+}
+
+// ---------- dimension lines on the model ----------
+function encDimsClear(){
+  if (V.dimGroup) while (V.dimGroup.children.length){
+    const o = V.dimGroup.children[0]; if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); V.dimGroup.remove(o);
+  }
+  const layer = document.getElementById('dim-layer'); if (layer) layer.innerHTML = '';
+  V.dims = { items: [] };
+}
+
+function encDimsBuild(){
+  encDimsClear();
+  if (!V.dimGroup || !V.parts.length) return;
+  const spec = state.currentSpec, raws = spec ? encRaw(spec) : [];
+  const gen = V.parts.filter(p => (raws[p.index] || {}).generated === 'enclosure' && p.printable);
+  const box = new THREE.Box3();
+  (gen.length ? gen : V.parts).forEach(p => p.insts.forEach(i => box.union(encInstBox(p, i))));
+  if (box.isEmpty()) return;
+  const S = box.getSize(new THREE.Vector3()), off = Math.max(S.x, S.y, S.z) * 0.09 + 4, tick = off * 0.35;
+  const P = (x, y, z) => new THREE.Vector3(x, y, z);
+  const x0 = box.min.x, x1 = box.max.x, y0 = box.min.y, y1 = box.max.y, z0 = box.min.z, z1 = box.max.z;
+  const dims = [
+    { a: P(x0, y0, z1 + off), b: P(x1, y0, z1 + off), t: S.x, k: 'W', tk: P(0, 0, -tick) },
+    { a: P(x1 + off, y0, z0), b: P(x1 + off, y0, z1), t: S.z, k: 'D', tk: P(-tick, 0, 0) },
+    { a: P(x0 - off, y0, z1 + off), b: P(x0 - off, y1, z1 + off), t: S.y, k: 'H', tk: P(tick, 0, 0) }
+  ];
+  const verts = [];
+  const seg = (p, q) => verts.push(p.x, p.y, p.z, q.x, q.y, q.z);
+  dims.forEach(d => {
+    seg(d.a, d.b);
+    [d.a, d.b].forEach(e => { seg(e.clone().sub(d.tk), e.clone().add(d.tk)); });
+  });
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+  const lines = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0xc26315, depthTest: false, transparent: true }));
+  lines.renderOrder = 998;
+  V.dimGroup.add(lines);
+  const layer = document.getElementById('dim-layer');
+  const title = gen.length ? 'Case' : 'Model';
+  dims.forEach(d => {
+    const el = document.createElement('div'); el.className = 'dim-label';
+    el.textContent = `${d.k} ${fmtMM(d.t)} mm`;
+    layer.appendChild(el);
+    V.dims.items.push({ el, pos: d.a.clone().add(d.b).multiplyScalar(0.5) });
+  });
+  V.dims.title = title;
+}
+
+function encDimsUpdate(){
+  const layer = document.getElementById('dim-layer'); if (!layer || !V.dims) return;
+  const show = V.dimsOn && !V.tl.on && V.explode < 0.02 && V.dims.items.length > 0;
+  layer.style.display = show ? '' : 'none';
+  if (V.dimGroup) V.dimGroup.visible = show;
+  if (!show) return;
+  V.dims.items.forEach(it => {
+    const c = it.pos.clone().project(V.camera);
+    if (c.z > 1 || c.z < -1){ it.el.style.display = 'none'; return; }
+    it.el.style.display = '';
+    it.el.style.left = ((c.x * 0.5 + 0.5) * V.w) + 'px';
+    it.el.style.top = ((-c.y * 0.5 + 0.5) * V.h) + 'px';
+  });
+}
+
 // ---------- tabs ----------
 document.getElementById('tabs').addEventListener('click', (e) => {
   const tab = e.target.closest('.tab');
@@ -3861,6 +4402,10 @@ document.getElementById('viewPresetToggle').addEventListener('click', e => {
 document.getElementById('compassToggle').addEventListener('click', e => {
   V.compassOn = !V.compassOn; e.currentTarget.classList.toggle('active', V.compassOn); e.currentTarget.setAttribute('aria-pressed', V.compassOn);
   compassBuild(); requestRender();
+});
+document.getElementById('dimsToggle').addEventListener('click', e => {
+  V.dimsOn = !V.dimsOn; e.currentTarget.classList.toggle('active', V.dimsOn); e.currentTarget.setAttribute('aria-pressed', V.dimsOn);
+  if (V.inited) requestRender();
 });
 document.getElementById('labelsToggle').addEventListener('click', () => {
   V.labelsOn = !V.labelsOn;
@@ -4232,11 +4777,14 @@ els.reviseBtn.addEventListener('click', async () => {
   setBusy(els.reviseBtn, els.reviseStatus, true, 'Applying revision…');
   streamUI.begin('revise'); state.onText = streamUI.feed;
   askNotifyPermission();
+  const prevEnc = state.currentSpec && state.currentSpec.enclosure;
   try {
     const spec = await callAI(`Revision request: ${req}\nUpdate the build spec JSON accordingly.`);
     streamUI.end(); state.onText = null; streamUI.cache = {};
     state.revision++;
+    if (prevEnc && !spec.enclosure) spec.enclosure = prevEnc;
     renderSpec(spec);
+    if (prevEnc && prevEnc.fitted){ try { encFit(); } catch(e){ console.warn('Enclosure refit failed:', e); } }
     els.stampRev.textContent = state.revision;
     els.stampStatus.textContent = 'Revised';
     els.revBadge.textContent = `REV ${state.revision}`;
