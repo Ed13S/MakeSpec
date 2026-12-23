@@ -3,6 +3,7 @@
  "productName": "MakeSpec",
  "version": "3.0.0",
  "main": "main.js",
+   "preload.js",
  "license": "SEE LICENSE IN ../LICENSE",
  "scripts": {
   "prep": "node prep.js",

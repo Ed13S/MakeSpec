@@ -4303,8 +4303,7 @@ const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 let driveToken = null, driveTokenExpiry = 0, driveClient = null;
 
 if (/Electron/i.test(navigator.userAgent)) {
-  // Google sign-in does not work inside the desktop app window
-  ['driveSaveBtn','driveOpenBtn'].forEach(id => document.getElementById(id).style.display = 'none');
+  // Desktop app: sign-in runs in your normal browser via the app itself
   document.getElementById('macDownloadWrap').style.display = 'none';
 }
 
@@ -4318,6 +4317,7 @@ function loadGis(){
   });
 }
 async function driveAuth(){
+  if (window.makespecDesktop) return window.makespecDesktop.driveToken(true);
   if (GOOGLE_CLIENT_ID.startsWith('YOUR_CLIENT_ID')) throw new Error('Google Drive is not set up yet: add an OAuth client ID to GOOGLE_CLIENT_ID in index.html.');
   if (driveToken && Date.now() < driveTokenExpiry - 30000) return driveToken;
   await loadGis();
