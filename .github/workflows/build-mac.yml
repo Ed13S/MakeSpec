@@ -3,6 +3,8 @@ on:
   workflow_dispatch:
   push:
     tags: ['v*']
+    branches: [main]
+    paths: ['electron/package.json']
 permissions:
   contents: write
 jobs:
@@ -24,15 +26,16 @@ jobs:
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
-          PUB=never; if [[ "$GITHUB_REF" == refs/tags/v* ]]; then PUB=always; fi
+          PUB=never; if [[ "$GITHUB_REF" == refs/tags/v* || "$GITHUB_EVENT_NAME" == push ]]; then PUB=always; fi
+          export EP_GH_IGNORE_TIME=true
           npm run prep
           if [ -n "$CSC_LINK" ] && [ -n "$APPLE_ID" ]; then
             echo "Signing with Developer ID and notarizing"
-            npx electron-builder --mac --publish $PUB -c.mac.notarize=true
+            npx electron-builder --mac --publish $PUB -c.publish.releaseType=release -c.mac.notarize=true
           else
             echo "No Apple certificate: building an ad-hoc signed app"
             export CSC_IDENTITY_AUTO_DISCOVERY=false; unset CSC_LINK
-            npx electron-builder --mac --publish $PUB -c.mac.hardenedRuntime=false
+            npx electron-builder --mac --publish $PUB -c.publish.releaseType=release -c.mac.hardenedRuntime=false
           fi
       - uses: actions/upload-artifact@v4
         with:
