@@ -3,8 +3,8 @@ const fs = require('fs'), path = require('path'), http = require('http'), crypto
 
 // ---- Google Drive sign-in (OAuth "Desktop app" client, loopback + PKCE) ----
 // Paste the Desktop app client ID and secret from Google Cloud Console. Google does not treat a desktop client secret as confidential.
-const G_CLIENT_ID = 'YOUR_DESKTOP_CLIENT_ID.apps.googleusercontent.com';
-const G_CLIENT_SECRET = 'YOUR_DESKTOP_CLIENT_SECRET';
+const G_CLIENT_ID = '536914040280-ph5n0g86b8nrgreidene5n5tshvshgf7.apps.googleusercontent.com';
+const G_CLIENT_SECRET = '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';
 const G_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const tokFile = () => path.join(app.getPath('userData'), 'drive-refresh.bin');
 let access = null, accessExp = 0;
