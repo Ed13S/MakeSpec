@@ -21,7 +21,7 @@ It runs entirely in your web browser. There is nothing to install and no account
 3. **Paste your key** into the *API key* box. It is saved in your browser only.
 4. **Describe your project.** Only the idea is required. The more you say about size, style and features, the better the result. Tell it what parts you already own and your skill level, and it will tailor the plan.
 5. Press **Generate spec**. A detailed plan can take a minute or two, but you don't have to wait for the end: the parts list, 3D shapes, tools and steps appear on the page as the AI writes them, so you can already read and rotate what is there.
-6. Not quite right? Use **Request Changes** ("make it smaller", "use an Arduino instead", "no 3D printer") and the whole plan updates, including the 3D model, circuit and code.
+6. Not quite right? Use **Request Changes** (for example; "make it smaller", "use an Arduino instead", "no 3D printer") and the whole plan updates, including the 3D model, circuit and code.
 
 ---
 
