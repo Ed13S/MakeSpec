@@ -826,6 +826,13 @@
     </div>
   </section>
 
+  <div id="driveHome" style="border:1px solid var(--ink);border-radius:var(--radius);background:var(--white);padding:16px;margin:0 0 16px">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+      <strong>Your projects</strong>
+      <span><span id="driveWho" style="font-size:.85rem;margin-right:8px"></span><button class="btn secondary" id="driveSignInBtn">Sign in with Google</button><button class="btn secondary" id="driveSignOutBtn" style="display:none">Sign out</button></span>
+    </div>
+    <div id="driveProjects" style="margin-top:10px;font-size:.9rem">Sign in with Google to see the projects you saved to Google Drive.</div>
+  </div>
   <div class="empty-state" id="emptyState">Fill in sheet 01 and generate a spec to see results here. Or <a href="#" id="importEmptyLink" style="border-bottom-style:solid; cursor:pointer;">Open a saved .spec project</a>.</div>
 
 </main>
@@ -4359,10 +4366,53 @@ document.getElementById('driveSaveBtn').addEventListener('click', async () => {
       : 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart';
     await driveFetch(url, { method: existing ? 'PATCH' : 'POST', headers: { 'Content-Type': 'multipart/related; boundary=' + boundary }, body });
     btn.textContent = 'Saved to Drive ✓';
+    if (driveSignedIn) renderDriveHome();
     setTimeout(() => { btn.textContent = label; }, 2500);
   } catch (err) { alert(err.message); btn.textContent = label; }
   finally { btn.disabled = false; }
 });
+let driveSignedIn = false;
+const DRIVE_LIST = "https://www.googleapis.com/drive/v3/files?q=" + encodeURIComponent("name contains '.spec' and trashed=false") + "&orderBy=modifiedTime desc&pageSize=50&fields=files(id,name,modifiedTime)";
+async function openDriveFile(f){
+  const rr = await driveFetch(`https://www.googleapis.com/drive/v3/files/${f.id}?alt=media`);
+  loadSpecText(await rr.text());
+}
+async function renderDriveHome(){
+  const box = document.getElementById('driveProjects');
+  box.textContent = 'Loading your projects…';
+  try {
+    const files = (await (await driveFetch(DRIVE_LIST)).json()).files || [];
+    let who = '';
+    try { const u = (await (await driveFetch('https://www.googleapis.com/drive/v3/about?fields=user(displayName,emailAddress)')).json()).user; who = u.emailAddress || u.displayName || ''; } catch (e) {}
+    driveSignedIn = true;
+    document.getElementById('driveWho').textContent = who;
+    document.getElementById('driveSignInBtn').style.display = 'none';
+    document.getElementById('driveSignOutBtn').style.display = '';
+    box.innerHTML = '';
+    if (!files.length) { box.textContent = 'No projects yet. Generate a spec and click "Save to Google Drive" to see it here.'; return; }
+    files.forEach(f => {
+      const b = document.createElement('button');
+      b.className = 'btn secondary'; b.style.cssText = 'display:block;width:100%;text-align:left;margin-bottom:6px';
+      b.textContent = f.name.replace(/\.spec$/, '').replace(/_/g, ' ') + '  ·  ' + new Date(f.modifiedTime).toLocaleDateString();
+      b.onclick = async () => { try { await openDriveFile(f); } catch (e) { alert(e.message); } };
+      box.appendChild(b);
+    });
+  } catch (err) { box.textContent = err.message; }
+}
+document.getElementById('driveSignInBtn').addEventListener('click', renderDriveHome);
+document.getElementById('driveSignOutBtn').addEventListener('click', async () => {
+  try {
+    if (window.makespecDesktop) await window.makespecDesktop.driveSignOut();
+    else if (driveToken && window.google) google.accounts.oauth2.revoke(driveToken, () => {});
+  } catch (e) {}
+  driveToken = null; driveTokenExpiry = 0; driveSignedIn = false;
+  document.getElementById('driveWho').textContent = '';
+  document.getElementById('driveSignInBtn').style.display = '';
+  document.getElementById('driveSignOutBtn').style.display = 'none';
+  document.getElementById('driveProjects').textContent = 'Sign in with Google to see the projects you saved to Google Drive.';
+});
+if (window.makespecDesktop) window.makespecDesktop.driveToken(false).then(renderDriveHome).catch(() => {});
+else loadGis().catch(() => {});   // preload so the sign-in popup is not blocked
 document.getElementById('driveOpenBtn').addEventListener('click', async () => {
   try {
     const r = await driveFetch(`https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent("name contains '.spec' and trashed=false")}&orderBy=modifiedTime desc&pageSize=30&fields=files(id,name,modifiedTime)`);
