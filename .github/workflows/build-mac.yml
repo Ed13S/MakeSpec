@@ -1,4 +1,4 @@
-name: Build Mac app
+name: Build apps
 on:
   workflow_dispatch:
     inputs:
@@ -12,61 +12,91 @@ on:
 permissions:
   contents: write
 jobs:
-  mac:
-    runs-on: macos-latest
-    timeout-minutes: 45
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      v: ${{ steps.ver.outputs.v }}
+      sha: ${{ steps.ver.outputs.sha }}
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
       - uses: actions/setup-node@v4
         with: { node-version: 20 }
-      - name: Pick the version (a manual run makes a new one)
+      - name: Pick the version and tag it (a manual run makes a new one)
         id: ver
-        working-directory: electron
         run: |
-          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then npm version "${{ inputs.bump }}" --no-git-tag-version; fi
-          echo "v=v$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
-      - run: npm install
-        working-directory: electron
-      - name: Build (signed and notarized when the Apple secrets exist, otherwise ad-hoc signed)
-        working-directory: electron
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          CSC_LINK: ${{ secrets.CSC_LINK }}
-          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: |
-          PUB=never
-          npm run prep
-          if [ -n "$CSC_LINK" ] && [ -n "$APPLE_ID" ]; then
-            echo "Signing with Developer ID and notarizing"
-            npx electron-builder --mac --publish $PUB -c.mac.notarize=true
-          else
-            echo "No Apple certificate: building an ad-hoc signed app"
-            export CSC_IDENTITY_AUTO_DISCOVERY=false; unset CSC_LINK
-            npx electron-builder --mac --publish $PUB -c.mac.hardenedRuntime=false
-          fi
-      - uses: actions/upload-artifact@v4
-        with:
-          name: MakeSpec-mac
-          path: |
-            electron/dist/*.dmg
-            electron/dist/*.zip
-      - name: Publish the release (tag, notes, dmg, zip, update files)
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          V="${{ steps.ver.outputs.v }}"
+          cd electron
           if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            npm version "${{ inputs.bump }}" --no-git-tag-version
+            V="v$(node -p "require('./package.json').version")"
+            cd ..
             git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add electron/package.json electron/package-lock.json 2>/dev/null || git add electron/package.json
             git commit -m "Release $V" || true
             git pull --rebase origin "${GITHUB_REF_NAME}" || true
             git push origin "HEAD:${GITHUB_REF_NAME}"
             git tag -f "$V" && git push -f origin "$V"
+          else
+            V="v$(node -p "require('./package.json').version")"
           fi
+          echo "v=$V" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: version
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: mac-apple-silicon, os: macos-latest, args: '--mac dmg --arm64', files: 'electron/dist/*.dmg' }
+          - { name: mac-intel, os: macos-latest, args: '--mac dmg --x64 -c.mac.artifactName=MakeSpec-Intel.${ext}', files: 'electron/dist/*.dmg' }
+          - { name: windows, os: windows-latest, args: '--win nsis --x64 -c.win.artifactName=MakeSpec-Setup.${ext}', files: 'electron/dist/*.exe' }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: '${{ needs.version.outputs.sha }}' }
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: npm install
+        working-directory: electron
+      - name: Build
+        shell: bash
+        working-directory: electron
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          npm run prep
+          if [ "${{ matrix.os }}" = macos-latest ] && [ -n "$CSC_LINK" ] && [ -n "$APPLE_ID" ]; then
+            echo "Signing with Developer ID and notarizing"
+            npx electron-builder ${{ matrix.args }} --publish never -c.mac.notarize=true
+          else
+            echo "No certificate: building an unsigned (mac: ad-hoc signed) app"
+            export CSC_IDENTITY_AUTO_DISCOVERY=false; unset CSC_LINK
+            npx electron-builder ${{ matrix.args }} --publish never -c.mac.hardenedRuntime=false
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MakeSpec-${{ matrix.name }}
+          path: ${{ matrix.files }}
+
+  release:
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: dist, merge-multiple: true }
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          V="${{ needs.version.outputs.v }}"
+          ls -la dist
           gh release view "$V" >/dev/null 2>&1 || gh release create "$V" --title "MakeSpec $V" --generate-notes --latest
-          gh release upload "$V" electron/dist/*.dmg electron/dist/*.zip electron/dist/*.blockmap electron/dist/latest-mac.yml --clobber
+          gh release upload "$V" dist/* --clobber
           gh release edit "$V" --draft=false --latest
