@@ -622,6 +622,7 @@
     <div class="brand">MAKE<span>SPEC</span></div>
     <div class="tagline">Describe the build. Get the parts, materials, procedure, and a live 3D layout.</div>
     <div class="tagline" id="macDownloadWrap" style="margin-top:6px">Download the app: <a id="macDownload" href="https://github.com/Ed13S/MakeSpec/releases/latest/download/MakeSpec.dmg" download="MakeSpec.dmg">Mac (Apple Silicon)</a> · <a href="https://github.com/Ed13S/MakeSpec/releases/latest/download/MakeSpec-Intel.dmg" download="MakeSpec-Intel.dmg">Mac (Intel)</a> · <a href="https://github.com/Ed13S/MakeSpec/releases/latest/download/MakeSpec-Setup.exe" download="MakeSpec-Setup.exe">Windows</a></div>
+    <div style="margin-top:8px"><button type="button" class="btn secondary" id="openPFBtn">Part Finder: find and price parts</button></div>
   </div>
   <div class="stampgrid">
     <div><span class="label">Sheet</span><span class="value">1 of 1</span></div>
@@ -836,6 +837,14 @@
   <div class="empty-state" id="emptyState">Fill in sheet 01 and generate a spec to see results here. Or <a href="#" id="importEmptyLink" style="border-bottom-style:solid; cursor:pointer;">Open a saved .spec project</a>.</div>
 
 </main>
+
+<div id="pfView" style="display:none;position:fixed;inset:0;z-index:5000;background:var(--paper,#f4efe6);flex-direction:column">
+  <div style="display:flex;align-items:center;gap:12px;padding:8px 14px;border-bottom:2px solid var(--ink,#000);background:var(--white,#fff)">
+    <button type="button" class="btn secondary" id="pfBackBtn">&larr; Back to MakeSpec</button>
+    <strong>Part Finder</strong>
+  </div>
+  <iframe id="pfFrame" title="Part Finder" style="flex:1;border:0;width:100%"></iframe>
+</div>
 
 <footer>
   <span>MAKESPEC<sup>©</sup> By Eddie Singh</span>
@@ -3651,12 +3660,23 @@ function partsPanelHtml(spec){
     ${t.need ? `<div class="shop-bar">${anyPrice ? `<strong>Shopping total: about ${money(t.total)}</strong> for the parts you need. This is only the AI's rough guess: press the button to find real prices and offers. ` : ''}
       <button type="button" class="btn secondary" id="findPartsBtn">Find real prices &amp; offers (Part Finder)</button></div>` : ''}`;
 }
+let pfPending = null, pfReady = false;
+const pfFrame = document.getElementById('pfFrame');
+pfFrame.addEventListener('load', () => { pfReady = true; if (pfPending) { pfFrame.contentWindow.postMessage({ makespecParts: pfPending }, '*'); pfPending = null; } });
+function showPartFinder(list){
+  document.getElementById('pfView').style.display = 'flex';
+  document.body.style.overflow = 'hidden';
+  if (list && list.length) { if (pfReady) pfFrame.contentWindow.postMessage({ makespecParts: list }, '*'); else pfPending = list; }
+  if (!pfFrame.getAttribute('src')) pfFrame.src = 'partfinder.html';
+}
+function hidePartFinder(){ document.getElementById('pfView').style.display = 'none'; document.body.style.overflow = ''; }
 function openPartFinder(){
   const spec = state.currentSpec; if (!spec) return;
-  const list = (spec.parts || []).filter(p => p.status !== 'have').map(p => ({ name: p.name, qty: p.qty || 1, notes: p.notes || '' }));
-  const h = btoa(unescape(encodeURIComponent(JSON.stringify(list))));
-  window.open('https://ed13s.github.io/Part-Finder/#parts=' + encodeURIComponent(h), '_blank', 'noopener');
+  showPartFinder((spec.parts || []).filter(p => p.status !== 'have').map(p => ({ name: p.name, qty: p.qty || 1, notes: p.notes || '' })));
 }
+document.getElementById('openPFBtn').addEventListener('click', () => showPartFinder());
+document.getElementById('pfBackBtn').addEventListener('click', hidePartFinder);
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.getElementById('pfView').style.display !== 'none') hidePartFinder(); });
 document.addEventListener('click', e => {
   if (e.target.closest('#findPartsBtn')) openPartFinder();
   if (e.target.closest('#printTemplatesBtn')) printDoc(templatesHtml(state.currentSpec), 'Full-size templates');

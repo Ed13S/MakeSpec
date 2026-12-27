@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Part Finder</title>
+<style>
+:root{--bg:#f1efe6;--grid:#d9d5c4;--card:#faf8f0;--ink:#1c2b3a;--mut:#6b7684;--line:#1c2b3a;--soft:#cfcab6;--acc:#0b5cab;--hi:#c2410c;--ok:#12805c;--warn:#b45309;--bad:#b91c1c;--chip:#ebe7d6;--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+@media(prefers-color-scheme:dark){:root{--bg:#0c2238;--grid:#14385a;--card:#0f2b48;--ink:#dbe9f7;--mut:#7fa2c4;--line:#5f93c4;--soft:#1e4a75;--acc:#7cc4ff;--hi:#ffb454;--ok:#5ee0a8;--warn:#ffb454;--bad:#ff8a8a;--chip:#123556}}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);font:13px/1.5 var(--mono);background-color:var(--bg);
+background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px),linear-gradient(color-mix(in srgb,var(--grid) 45%,transparent) 1px,transparent 1px),linear-gradient(90deg,color-mix(in srgb,var(--grid) 45%,transparent) 1px,transparent 1px);background-size:100px 100px,100px 100px,20px 20px,20px 20px;background-attachment:fixed}
+header{padding:14px 20px;display:flex;gap:14px;align-items:center;flex-wrap:wrap;border-bottom:2px solid var(--line);background:var(--card)}
+.logo{width:34px;height:34px;border:2px solid var(--hi);display:grid;place-items:center;color:var(--hi);font-weight:800;transform:rotate(45deg)}.logo b{transform:rotate(-45deg)}
+h1{font-size:18px;margin:0;letter-spacing:.14em;text-transform:uppercase}
+h2{font-size:11px;margin:0 0 10px;text-transform:uppercase;letter-spacing:.16em;color:var(--acc);display:flex;gap:8px;align-items:center;border-bottom:1px dashed var(--soft);padding-bottom:6px}
+h2 i{font-style:normal;color:var(--hi);font-weight:800}
+main{display:grid;grid-template-columns:320px 1fr 350px;gap:18px;padding:18px 20px;max-width:1700px;margin:auto}
+@media(max-width:1100px){main{grid-template-columns:1fr}}
+.card{background:var(--card);border:1.5px solid var(--line);border-radius:2px;padding:12px;margin-bottom:14px;position:relative}
+.card:before,.card:after{content:"";position:absolute;width:8px;height:8px;border:1.5px solid var(--hi)}
+.card:before{top:-5px;left:-5px;border-right:0;border-bottom:0}.card:after{bottom:-5px;right:-5px;border-left:0;border-top:0}
+input,select,textarea,button{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--soft);border-radius:2px;padding:6px 8px}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--acc);outline-offset:-1px}
+textarea{width:100%;min-height:120px;resize:vertical}input[type=text],input[type=password],select{width:100%}
+button{cursor:pointer;text-transform:uppercase;letter-spacing:.06em;font-size:11px;border-color:var(--line)}
+button.p{background:var(--hi);color:#fff;border-color:var(--hi);font-weight:700}button:hover{filter:brightness(1.12)}
+label{display:block;font-size:10px;text-transform:uppercase;letter-spacing:.1em;color:var(--mut);margin:9px 0 3px}.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.part{border-left:5px solid var(--soft)}.part.ok{border-left-color:var(--ok)}.part.warn{border-left-color:var(--warn)}.part.bad{border-left-color:var(--bad)}
+.part .top{display:grid;grid-template-columns:62px 1fr auto;gap:6px}
+.part .top input[type=text]{font-weight:700}
+.sup{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.s{border:1px solid var(--soft);padding:5px 7px;background:var(--chip);min-width:116px}
+.s.pick{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}.s.rec{border-style:dashed;border-color:var(--ok)}
+.s a{color:var(--acc);font-weight:700;text-decoration:none}.s small{display:block;color:var(--mut);font-size:10px}
+.s input[type=number]{width:68px;padding:2px 4px}.s label{margin:0;text-transform:none;letter-spacing:0;font-size:11px}
+.w{font-size:11.5px;margin:5px 0 0;padding:4px 8px;border-left:3px solid;background:color-mix(in srgb,currentColor 9%,transparent)}
+.w.warn{color:var(--warn)}.w.bad{color:var(--bad)}.w.ok{color:var(--ok)}.w.ai{color:var(--ink);border-color:var(--acc)}
+table{width:100%;border-collapse:collapse;font-size:12px}td,th{padding:3px 4px;text-align:left;border-bottom:1px dotted var(--soft)}td.n,th.n{text-align:right}
+.tot{font-weight:800}.mut{color:var(--mut)}.tg{display:inline-flex;gap:4px;align-items:center;margin:0 8px 2px 0;text-transform:none;letter-spacing:0;font-size:12px;color:var(--ink)}
+.tb{display:grid;grid-template-columns:1fr 1fr;border:1.5px solid var(--line);background:var(--card);font-size:10px;text-transform:uppercase;letter-spacing:.1em;margin:0 20px 24px;max-width:1660px}
+.tb div{padding:6px 10px;border-right:1px solid var(--line)}.tb div:last-child{border:0;text-align:right}.tb b{display:block;font-size:12px;color:var(--ink)}
+@media(min-width:1700px){.tb{margin:0 auto 24px}}
+@media print{header,.left,.parts,button,.tb{display:none!important}main{display:block}body{background:#fff}}
+</style></head><body>
+<header><div class="logo"><b>P</b></div><h1>Part Finder</h1><span class="mut">Source · Check · Order — companion to MakeSpec</span>
+<span style="flex:1"></span><button id="clear">Clear all</button></header>
+<main>
+<section class="left">
+ <div class="card"><h2><i>01</i>Add parts</h2>
+  <textarea id="paste" placeholder="One per line:&#10;2x ESP32-C3 dev board | WiFi + BLE&#10;10 x 10k resistor 0805&#10;AD9833 module&#10;&#10;…or paste MakeSpec JSON"></textarea>
+  <div class="row" style="margin-top:6px"><button class="p" id="add">Add to list</button><button id="up">Upload file</button><button id="imp">From MakeSpec</button><input type="file" id="file" accept=".json,.spec,.txt,.csv,.md,application/json,text/*" multiple hidden></div>
+  <div class="mut" style="font-size:12px;margin-top:6px">Upload or drag a MakeSpec <b>.spec</b> / <b>.json</b> file (or .txt / .csv) anywhere on this page.</div></div>
+ <div class="card"><h2><i>02</i>Project context</h2>
+  <label>MCU / main board</label><input type="text" id="mcu" placeholder="ESP32, Arduino Uno…">
+  <label>Logic level</label><select id="logic"><option>3.3</option><option>5</option></select>
+  <label>Main supply (V)</label><input type="text" id="vin" placeholder="5, 12, USB…">
+  <label>Priority</label><select id="prio"><option value="bal">Balanced</option><option value="cheap">Cheapest</option><option value="fast">Fastest</option><option value="real">Genuine / reliable</option></select>
+  <label>Budget (AUD, optional)</label><input type="text" id="budget">
+  <label>Suppliers</label><div id="supToggles"></div></div>
+ <div class="card"><h2><i>03</i>Live prices &amp; AI check</h2>
+  <div class="mut" style="font-size:12px;margin-bottom:4px">Optional. Bring your own Gemini or OpenRouter key (stored only in this browser) and an AI with web search will try to find prices and offers. These are best guesses: always confirm on the supplier link. Or just type prices in yourself.</div>
+  <label>Provider</label><select id="prov"><option value="gemini">Google Gemini</option><option value="or">OpenRouter</option></select>
+  <div id="gbox"><label>Gemini API key</label><input type="password" id="key"><label>Model</label><input type="text" id="model"></div>
+  <div id="obox"><label>OpenRouter API key</label><input type="password" id="orkey" placeholder="sk-or-…"><label>Model (web search is added automatically)</label><input type="text" id="ormodel" placeholder="google/gemini-2.5-flash"></div>
+  <div class="row" style="margin-top:6px"><button class="p" id="px">Find prices &amp; offers</button><button id="ai">Suitability check</button><span id="aist" class="mut"></span></div></div>
+</section>
+<section class="parts"><div id="warnsProj"></div><div id="list"></div></section>
+<section><div class="card"><h2><i>04</i>Shopping list</h2><div id="shop"></div>
+ <div class="row" style="margin-top:8px"><button id="copy">Copy</button><button id="csv">CSV</button><button id="json">JSON</button><button onclick="print()">Print</button></div></div></section>
+</main>
+<div class="tb"><div>Part Finder<b>Sheet 1 of 1 · Rev 0 · Status Draft</b></div><div>© By Eddie Singh<b>A MakeSpec tool</b></div></div>
+<script>
+const SUP=[
+{id:'ali',n:'AliExpress',u:'https://www.aliexpress.com/wholesale?SearchText=',c:5,f:1,r:2,note:'Cheapest, weeks to arrive, fakes on ICs'},
+{id:'amz',n:'Amazon AU',u:'https://www.amazon.com.au/s?k=',c:3,f:4,r:3,note:'Fast, packs of modules, mixed quality'},
+{id:'alib',n:'Alibaba',u:'https://www.alibaba.com/trade/search?SearchText=',c:5,f:1,r:2,note:'Bulk / MOQ, custom orders'},
+{id:'dk',n:'DigiKey',u:'https://www.digikey.com.au/en/products/result?keywords=',c:2,f:3,r:5,note:'Genuine ICs, exact parametric search'},
+{id:'jay',n:'Jaycar',u:'https://www.jaycar.com.au/search?q=',c:2,f:5,r:5,note:'Local stores, same-day pickup, mains-rated gear'},
+{id:'ebay',n:'eBay AU',u:'https://www.ebay.com.au/sch/i.html?_nkw=',c:4,f:3,r:2,note:'Cheap, check seller, used/rare parts'},
+{id:'core',n:'Core Electronics',u:'https://core-electronics.com.au/catalogsearch/result/?q=',c:3,f:4,r:5,note:'AU hobby boards, Adafruit/SparkFun'},
+{id:'lcsc',n:'LCSC',u:'https://www.lcsc.com/search?q=',c:5,f:2,r:4,note:'Cheap ICs/SMD, matches JLCPCB assembly'},
+{id:'mou',n:'Mouser',u:'https://au.mouser.com/c/?q=',c:2,f:3,r:5,note:'Genuine ICs, wide range'},
+{id:'alt',n:'Altronics',u:'https://www.altronics.com.au/search/?q=',c:2,f:5,r:5,note:'Local, enclosures, power, mains'}];
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let S={parts:[],on:SUP.map(s=>s.id),ctx:{mcu:'',logic:'3.3',vin:'',prio:'bal',budget:'',key:'',model:'gemini-2.5-flash',prov:'gemini',orkey:'',ormodel:'google/gemini-2.5-flash'}};
+const save=()=>{try{localStorage.setItem('partfinder',JSON.stringify(S))}catch(e){}};
+try{const x=JSON.parse(localStorage.getItem('partfinder')||'null');if(x){S=Object.assign(S,x);S.ctx=Object.assign({},S.ctx,x.ctx)}}catch(e){}
+const uid=()=>Math.random().toString(36).slice(2,9);
+function parseLines(t){
+ t=t.trim();if(!t)return[];
+ if(/^[\[{]/.test(t)){try{let j=JSON.parse(t);j=Array.isArray(j)?j:(j.parts||j.bom||j.components||[]);return j.map(norm).filter(Boolean)}catch(e){}}
+ return t.split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{
+  let q=1,m=l.match(/^(\d+)\s*[x×]?\s+(.*)$/i);if(m){q=+m[1];l=m[2]}
+  else if(m=l.match(/^(.*?)\s*[x×]\s*(\d+)$/i)){q=+m[2];l=m[1]}
+  const [name,...rest]=l.split(/\s*(?:\||\s-\s|—)\s*/);
+  return mk(name,q,rest.join(' · '))});
+}
+const mk=(name,qty,notes)=>({id:uid(),name:String(name).trim(),qty:Math.max(1,+qty||1),notes:notes||'',price:{},pick:'',status:'need',ai:null});
+function norm(o){if(typeof o==='string')return mk(o,1,'');if(!o)return null;
+ const n=o.name||o.part||o.component||o.title;if(!n)return null;
+ return mk(n,o.qty||o.quantity||o.count||1,o.notes||o.description||o.note||o.purpose||'')}
+function addParts(a){S.parts.push(...a);save();render()}
+// ---------- suitability ----------
+function cat(p){const t=(p.name+' '+p.notes).toLowerCase();
+ if(/mains|240\s*v|230\s*v|ac\s*plug|power point|gpo/.test(t))return'mains';
+ if(/li-?po|li-?ion|18650|battery|cell\b/.test(t))return'battery';
+ if(/resistor|capacitor|\bled\b|diode|header|jumper|wire|screw|standoff|breadboard|pcb\b/.test(t))return'passive';
+ if(/\b(lm|ne|tl|op|ad|ina|max|mcp|tps|ams|atmega|attiny|stm32|ch\d|cp\d|ft\d|74hc|uln|irf|bc\d|2n\d|1n\d)\w*\d/.test(t)&&!/module|board|breakout/.test(t))return'ic';
+ return'module'}
+function checks(p){const t=(p.name+' '+p.notes).toLowerCase(),L=+S.ctx.logic,w=[],c=cat(p);
+ const mcu=S.ctx.mcu.toLowerCase();
+ if(L===3.3&&/\b5\s*v\b/.test(t)&&/i2c|spi|uart|sensor|display|module|lcd|oled/.test(t)&&!/3\.3|3v3|level/.test(t))w.push(['warn','5V part on a 3.3V MCU – check it tolerates 3.3V logic or add a level shifter.']);
+ if(/hc-?sr04/.test(t)&&L===3.3)w.push(['warn','HC-SR04 echo is 5V: use a divider/level shifter or buy the 3.3V HC-SR04P.']);
+ if(/ws2812|neopixel|sk6812/.test(t)&&L===3.3)w.push(['warn','WS2812 wants ~5V data; add a 74HCT125/level shifter and a 300–500Ω series resistor + bulk cap.']);
+ if(/relay/.test(t)&&!/mosfet|transistor|driver|3\.3\s*v|opto/.test(t))w.push(['warn','Relay coils need a transistor/driver + flyback diode (or a 3.3V-trigger module).']);
+ if(/motor|servo|solenoid|pump/.test(t))w.push(['warn','Power from its own supply, share ground, add flyback diode/decoupling; check stall current.']);
+ if(c==='mains')w.push(['bad','Mains-rated: buy compliant (RCM) parts from a local supplier; get a licensed electrician involved. Avoid marketplaces.']);
+ if(c==='battery')w.push(['warn','Lithium cells: need protection/charger circuit; marketplace air-freight often restricted – prefer local.']);
+ if(c==='ic')w.push(['warn','Bare IC: counterfeit risk on marketplaces – prefer DigiKey/Mouser/LCSC/Core. Check package (DIP vs SMD) and datasheet voltage.']);
+ if(/esp32|esp8266/.test(t+' '+mcu)&&/adc/.test(t))w.push(['warn','ESP32 ADC is non-linear and ADC2 is unusable with WiFi.']);
+ if(/ad9833|ad9850|dds/.test(t))w.push(['ok','DDS modules: clones vary; check the onboard crystal/MCLK and output buffering.']);
+ if(/esp32-?c3|esp32-?s3|esp32/.test(t)&&!/usb|uart|dev|board|kit|module/.test(t))w.push(['warn','Bare ESP32 module needs USB-UART + 3.3V regulator; a dev board is easier.']);
+ if(!w.length)w.push(['ok','No obvious issues from quick checks.']);
+ return w}
+function projChecks(){const T=S.parts.map(p=>p.name+' '+p.notes).join(' ').toLowerCase(),w=[];
+ if(!S.parts.length)return w;
+ if(/\bled\b/.test(T)&&!/resistor/.test(T))w.push('LEDs listed but no current-limiting resistors.');
+ if(/esp32|arduino|atmega|stm32|rp2040|pico/.test(T+S.ctx.mcu.toLowerCase())&&!/capacitor|decoupl/.test(T))w.push('No capacitors listed – add 100nF decoupling and bulk caps.');
+ if(/ic\b|chip/.test(T)&&!/socket/.test(T)&&/dip/.test(T))w.push('DIP chips with no sockets listed.');
+ if(!/usb|power|supply|regulator|battery|adapter/.test(T))w.push('No power source/regulator listed.');
+ if(!/wire|jumper|breadboard|pcb|header/.test(T))w.push('No wiring/PCB/headers listed.');
+ return w}
+function score(p,s){const c=cat(p);let [wc,wf,wr]={cheap:[3,1,1],fast:[1,3,1],real:[1,1,3],bal:[2,2,2]}[S.ctx.prio]||[2,2,2];
+ if(c==='ic')wr+=2;if(c==='passive'&&p.qty>=20)wc+=1;
+ let v=wc*s.c+wf*s.f+wr*s.r;
+ if(c==='mains'&&s.r<4)v-=30;if(c==='battery'&&(s.id==='ali'||s.id==='alib'))v-=15;
+ if(c==='ic'&&s.r<3)v-=8;if(s.id==='alib'&&p.qty<50)v-=6;if(s.id==='lcsc'&&c==='module')v-=4;
+ return v}
+function rec(p){const a=SUP.filter(s=>S.on.includes(s.id)).sort((a,b)=>score(p,b)-score(p,a));return a[0]?.id}
+// ---------- render ----------
+const money=n=>'$'+(+n).toFixed(2);
+function render(){
+ const c=S.ctx;$('#mcu').value=c.mcu;$('#logic').value=c.logic;$('#vin').value=c.vin;$('#prio').value=c.prio;$('#budget').value=c.budget;$('#key').value=c.key;$('#model').value=c.model;$('#prov').value=c.prov;$('#orkey').value=c.orkey;$('#ormodel').value=c.ormodel;$('#gbox').style.display=c.prov==='gemini'?'':'none';$('#obox').style.display=c.prov==='or'?'':'none';
+ $('#supToggles').innerHTML=SUP.map(s=>`<label class="tg"><input type="checkbox" data-sup="${s.id}" ${S.on.includes(s.id)?'checked':''}> ${s.n}</label>`).join('');
+ const pw=projChecks();$('#warnsProj').innerHTML=pw.length?`<div class="card"><h2><i>!</i>Project checks</h2>${pw.map(x=>`<div class="w warn">${esc(x)}</div>`).join('')}</div>`:'';
+ $('#list').innerHTML=S.parts.length?S.parts.map(p=>{
+  const w=checks(p),lv=w.some(x=>x[0]==='bad')?'bad':w.some(x=>x[0]==='warn')?'warn':'ok',r=rec(p),q=encodeURIComponent((p.ai&&p.ai.search)||p.name);
+  return `<div class="card part ${lv}" data-id="${p.id}"><div class="top">
+  <input type="number" min="1" value="${p.qty}" data-f="qty" title="Qty">
+  <input type="text" value="${esc(p.name)}" data-f="name">
+  <div class="row"><select data-f="status"><option value="need"${p.status=='need'?' selected':''}>Need</option><option value="ordered"${p.status=='ordered'?' selected':''}>Ordered</option><option value="have"${p.status=='have'?' selected':''}>Have</option></select><button data-del title="Remove">✕</button></div></div>
+  <input type="text" value="${esc(p.notes)}" data-f="notes" placeholder="Specs / notes (voltage, package, interface…)" style="margin-top:6px">
+  ${w.map(x=>`<div class="w ${x[0]}">${esc(x[1])}</div>`).join('')}
+  ${p.ai?`<div class="w ai">🤖 <b>${esc(p.ai.verdict)}</b> ${esc(p.ai.notes||'')}${p.ai.alternatives?.length?'<br>Alternatives: '+esc(p.ai.alternatives.join(', ')):''}</div>`:''}
+  ${p.extra&&p.extra.length?`<div class="w ai">Other offers: ${p.extra.map(o=>`<a href="${esc(o.url)}" target="_blank" rel="noopener" style="color:var(--acc)">${esc(o.supplier)} ${o.price?money(o.price):''}</a>`).join(' · ')}</div>`:''}
+  <div class="sup">${SUP.filter(s=>S.on.includes(s.id)).map(s=>`<div class="s ${p.pick===s.id?'pick':''} ${r===s.id?'rec':''}" title="${esc(s.note)}">
+   <a href="${p.link&&p.link[s.id]?esc(p.link[s.id]):s.u+q}" target="_blank" rel="noopener">${s.n} ↗</a>${r===s.id?'<small style="color:var(--ok)">★ suggested</small>':(p.est&&p.est[s.id]?'<small style="color:var(--hi)">found by AI</small>':'<small>&nbsp;</small>')}${p.stock&&p.stock[s.id]?'<small>'+esc(p.stock[s.id])+'</small>':''}
+   <div class="row">$<input type="number" step="0.01" min="0" data-price="${s.id}" value="${p.price[s.id]??''}" placeholder="ea"><label style="margin:0"><input type="radio" name="pk${p.id}" data-pick="${s.id}" ${p.pick===s.id?'checked':''}> buy</label></div></div>`).join('')}</div></div>`}).join(''):
+  '<div class="card mut">No parts yet. Paste a list, or import from MakeSpec.</div>';
+ shop()}
+function groups(){const g={};S.parts.filter(p=>p.status==='need').forEach(p=>{const k=p.pick||'';(g[k]=g[k]||[]).push(p)});return g}
+function shop(){const g=groups();let total=0,h='';
+ Object.keys(g).sort().forEach(k=>{const s=SUP.find(x=>x.id===k);let sub=0;
+  h+=`<h2 style="margin-top:10px">${s?s.n:'Not chosen yet'}</h2><table>`+g[k].map(p=>{const u=p.price[k],l=u?u*p.qty:0;sub+=l;return `<tr><td>${p.qty}×</td><td>${esc(p.name)}</td><td class="n">${u?money(l):'–'}</td></tr>`}).join('')+(s?`<tr class="tot"><td colspan="2">Subtotal <span class="mut">(+shipping)</span></td><td class="n">${money(sub)}</td></tr>`:'')+'</table>';total+=sub});
+ const b=parseFloat(S.ctx.budget);
+ h+=`<div class="tot" style="margin-top:10px">Total (ex. shipping): ${money(total)}${b?` <span class="${total>b?'w bad':'w ok'}">${total>b?'over':'under'} budget ${money(b)}</span>`:''}</div>`;
+ const n=S.parts.filter(p=>p.status==='need'&&!p.pick).length;if(n)h+=`<div class="w warn">${n} part(s) have no supplier chosen.</div>`;
+ const sups=Object.keys(g).filter(k=>k).length;if(sups>2)h+=`<div class="w ai">Split across ${sups} suppliers – shipping adds up; consolidate where you can.</div>`;
+ $('#shop').innerHTML=S.parts.length?h:'<span class="mut">Empty</span>'}
+function lines(){const o=[];Object.entries(groups()).forEach(([k,a])=>{const s=SUP.find(x=>x.id===k);o.push(`== ${s?s.n:'Unassigned'} ==`);a.forEach(p=>o.push(`${p.qty} x ${p.name}${p.price[k]?` @ ${money(p.price[k])} = ${money(p.price[k]*p.qty)}`:''}`))});return o.join('\n')}
+function dl(name,txt,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type}));a.download=name;a.click()}
+// ---------- events ----------
+document.addEventListener('change',e=>{const t=e.target,card=t.closest('.part'),p=card&&S.parts.find(x=>x.id===card.dataset.id);
+ if(t.dataset.sup){const i=S.on.indexOf(t.dataset.sup);i<0?S.on.push(t.dataset.sup):S.on.splice(i,1)}
+ else if(p&&t.dataset.f){p[t.dataset.f]=t.dataset.f==='qty'?Math.max(1,+t.value||1):t.value}
+ else if(p&&t.dataset.price){const v=parseFloat(t.value);if(p.est)delete p.est[t.dataset.price];v>0?p.price[t.dataset.price]=v:delete p.price[t.dataset.price];if(v>0&&!p.pick)p.pick=t.dataset.price}
+ else if(p&&t.dataset.pick){p.pick=t.dataset.pick}
+ else if(t.id in {mcu:1,logic:1,vin:1,prio:1,budget:1,key:1,model:1,prov:1,orkey:1,ormodel:1}){S.ctx[t.id]=t.value}
+ else return;save();render()});
+document.addEventListener('click',e=>{const d=e.target.closest('[data-del]');if(d){S.parts=S.parts.filter(p=>p.id!==d.closest('.part').dataset.id);save();render()}});
+$('#add').onclick=()=>{addParts(parseLines($('#paste').value));$('#paste').value=''};
+$('#clear').onclick=()=>{if(confirm('Remove all parts?')){S.parts=[];save();render()}};
+$('#imp').onclick=()=>{try{const j=JSON.parse(localStorage.getItem('makespec_parts')||'null');if(j){addParts((Array.isArray(j)?j:j.parts||[]).map(norm).filter(Boolean))}else alert('No MakeSpec parts found in this browser. Open this page from MakeSpec, or paste a list.')}catch(e){alert('Could not read MakeSpec data.')}};
+$('#copy').onclick=()=>navigator.clipboard?.writeText(lines());
+$('#csv').onclick=()=>{const r=[['Qty','Part','Supplier','Unit AUD','Line AUD','Notes']];S.parts.forEach(p=>{const s=SUP.find(x=>x.id===p.pick),u=p.price[p.pick]||'';r.push([p.qty,p.name,s?s.n:'',u,u?(u*p.qty).toFixed(2):'',p.notes])});dl('shopping-list.csv',r.map(a=>a.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(',')).join('\n'),'text/csv')};
+$('#json').onclick=()=>dl('parts.json',JSON.stringify(S.parts,null,2),'application/json');
+window.addEventListener('message',e=>{if(e.data&&e.data.makespecParts){const seen=new Set(S.parts.map(p=>p.name.toLowerCase()));const a=e.data.makespecParts.map(norm).filter(p=>p&&!seen.has(p.name.toLowerCase()));if(a.length)addParts(a)}});
+// ---------- AI ----------
+$('#ai').onclick=async()=>{const c=S.ctx;if(needKey()||!S.parts.length)return;
+ const st=$('#aist');st.textContent='Checking…';
+ const prompt=`You are an electronics sourcing assistant. Project context: MCU=${c.mcu||'unknown'}, logic ${c.logic}V, supply ${c.vin||'unknown'}. Location Australia (AUD).
+For each part judge suitability (voltage/logic level, interface, package, current, availability) and give the best generic search term for a supplier site and up to 2 alternatives.
+Return ONLY JSON: [{"i":<index>,"verdict":"Good|Caution|Unsuitable","notes":"<=160 chars","search":"short search query","alternatives":["..."]}]
+Parts:\n`+S.parts.map((p,i)=>`${i}: ${p.qty}x ${p.name} (${p.notes})`).join('\n');
+  try{const out=await gem(prompt,false);out.forEach(o=>{const p=S.parts[o.i];if(p)p.ai={verdict:o.verdict,notes:o.notes,search:o.search,alternatives:o.alternatives}});st.textContent='Done';save();render()}catch(e){st.textContent='Failed: '+e.message}};
+// ---------- file upload ----------
+function harvest(o,out,ctx,d=0){if(!o||d>6)return;
+ if(Array.isArray(o)){if(o.length&&o.every(x=>typeof x==='string')&&d>0){}
+  o.forEach(x=>{if(x&&typeof x==='object'&&!Array.isArray(x)&&(x.name||x.part||x.component||x.title)&&!x.parts&&!x.bom)out.push(x);else harvest(x,out,ctx,d+1)});return}
+ if(typeof o==='object'){for(const k in o){const v=o[k],kl=k.toLowerCase();
+  if(/^(mcu|microcontroller|board)$/.test(kl)&&typeof v==='string'&&!ctx.mcu)ctx.mcu=v;
+  if(/(parts|bom|components|materials|shopping|hardware|electronics)/.test(kl)&&Array.isArray(v)){v.forEach(x=>{if(typeof x==='string')out.push({name:x});else if(x&&typeof x==='object')out.push(x)})}
+  else if(v&&typeof v==='object')harvest(v,out,ctx,d+1)}}}
+async function readFiles(files){let all=[],ctx={};
+ for(const f of files){const t=await f.text();let got=[];
+  try{const j=JSON.parse(t),out=[];harvest(j,out,ctx);got=out.map(norm).filter(Boolean)}catch(e){got=parseLines(t)}
+  all.push(...got)}
+ const seen=new Set(S.parts.map(p=>p.name.toLowerCase()));all=all.filter(p=>!seen.has(p.name.toLowerCase()));
+ if(ctx.mcu&&!S.ctx.mcu)S.ctx.mcu=ctx.mcu;
+ if(!all.length)return alert('No parts found in that file. Try pasting its contents instead.');
+ addParts(all)}
+$('#up').onclick=()=>$('#file').click();
+$('#file').onchange=e=>{readFiles([...e.target.files]);e.target.value=''};
+['dragover','drop'].forEach(ev=>document.addEventListener(ev,e=>{e.preventDefault();if(ev==='drop'&&e.dataTransfer.files.length)readFiles([...e.dataTransfer.files])}));
+// ---------- live prices (Gemini + Google Search grounding) ----------
+const supId=n=>{n=(n||'').toLowerCase();const m=SUP.find(s=>n.includes(s.n.toLowerCase().split(' ')[0]));return m&&m.id};
+async function gem(prompt,search){const c=S.ctx;let t;
+ if(c.prov==='or'){
+  const body={model:c.ormodel||'google/gemini-2.5-flash',messages:[{role:'user',content:prompt}]};if(search)body.plugins=[{id:'web',max_results:8}];
+  const r=await fetch('https://openrouter.ai/api/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+c.orkey,'HTTP-Referer':location.origin,'X-Title':'Part Finder'},body:JSON.stringify(body)});
+  const j=await r.json();if(!r.ok||j.error)throw new Error(j.error?.message||r.status);t=j.choices[0].message.content}
+ else{
+  const body={contents:[{parts:[{text:prompt}]}]};if(search)body.tools=[{google_search:{}}];
+  const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(c.model)}:generateContent?key=${encodeURIComponent(c.key)}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const j=await r.json();if(!r.ok)throw new Error(j.error?.message||r.status);t=j.candidates[0].content.parts.map(p=>p.text||'').join('')}
+ const m=t.match(/\[[\s\S]*\]/);if(!m)throw new Error('Model did not return price data. Try another model.');return JSON.parse(m[0])}
+const needKey=()=>{const c=S.ctx;if(c.prov==='or'?!c.orkey:!c.key){alert('Enter your '+(c.prov==='or'?'OpenRouter':'Gemini')+' API key first.');return true}};
+$('#px').onclick=async()=>{const c=S.ctx,st=$('#aist');if(needKey())return;
+ const todo=S.parts.filter(p=>p.status==='need');if(!todo.length)return;const names=SUP.filter(s=>S.on.includes(s.id)).map(s=>s.n).join(', ');
+ try{for(let i=0;i<todo.length;i+=3){const ch=todo.slice(i,i+3);st.textContent=`Searching ${i+1}–${Math.min(i+3,todo.length)} of ${todo.length}…`;
+  const out=await gem(`Find current prices in AUD (Australia) for these electronic parts. Search these suppliers where they sell it: ${names}. Use real product pages only. For each part return the best 1-2 listings per supplier, including any current sale/offer or bulk discount, and stock status. If the part is not sold there, omit it. Price must be PER UNIT in AUD (convert if needed, say so in note). Never invent a price or URL.
+Return ONLY a JSON array: [{"i":<index>,"offers":[{"supplier":"","price_aud":0,"url":"","stock":"in stock|low|out|unknown","note":"pack size / offer / shipping"}]}]
+Parts:\n`+ch.map((p,k)=>`${k}: ${p.qty}x ${p.name} (${p.notes})`).join('\n'),true);
+  out.forEach(o=>{const p=ch[o.i];if(!p||!Array.isArray(o.offers))return;p.link=p.link||{};p.est=p.est||{};p.stock=p.stock||{};p.extra=[];
+   const best={};o.offers.forEach(x=>{const id=supId(x.supplier),pr=+x.price_aud;if(!/^https?:/.test(x.url||''))return;
+    if(id&&S.on.includes(id)){if(pr>0&&!(p.price[id]&&!p.est[id])&&(!best[id]||pr<best[id].price_aud))best[id]=x}else p.extra.push({supplier:x.supplier,price:pr||0,url:x.url})});
+   Object.entries(best).forEach(([id,x])=>{p.price[id]=+x.price_aud;p.link[id]=x.url;p.est[id]=true;p.stock[id]=[x.stock,x.note].filter(Boolean).join(' · ').slice(0,60)});
+   if(Object.keys(best).length&&!p.pick){const id=Object.keys(best).sort((a,b)=>best[a].price_aud-best[b].price_aud)[0];p.pick=id}});
+  save();render()}
+  st.textContent='Prices found – verify on the supplier page before buying.'}catch(e){st.textContent='Failed: '+e.message}};
+// ---------- hash import ----------
+(function(){const m=location.hash.match(/parts=([^&]+)/);if(!m)return;
+ try{const j=JSON.parse(decodeURIComponent(escape(atob(decodeURIComponent(m[1])))));S.parts.push(...(Array.isArray(j)?j:j.parts||[]).map(norm).filter(Boolean));history.replaceState(null,'',location.pathname);save()}catch(e){console.warn('bad parts hash',e)}})();
+render();
+</script></body></html>

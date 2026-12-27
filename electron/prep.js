@@ -12,4 +12,5 @@ html = html
   .replace(/https:\/\/cdnjs\.cloudflare\.com\/ajax\/libs\/jszip\/3\.10\.1\/jszip\.min\.js/, 'vendor/jszip.min.js');
 if (html === before || html.includes('cdnjs.cloudflare.com')) throw new Error('prep: could not point Three.js/JSZip at the bundled copies');
 fs.writeFileSync(path.join(out, 'index.html'), html);
+fs.copyFileSync(path.join(__dirname, '..', 'partfinder.html'), path.join(out, 'partfinder.html'));
 console.log('prepared', out);

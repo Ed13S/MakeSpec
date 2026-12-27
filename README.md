@@ -28,7 +28,7 @@ It runs entirely in your web browser. There is nothing to install and no account
 ## What you get
 
 ### Parts, tools and steps
-Parts are marked *Have* or *Need* based on what you told it you own. Instructions are ordered and come with time estimates. Send the list to **[Part Finder](https://ed13s.github.io/Part-Finder/)** to find and price parts. Every step that builds something has a blueprint-style picture: the pieces for that step in colour, everything already built faded, and dimension lines in millimetres. Wiring steps show the circuit instead. At the bottom there is a **Finished build** sheet with front, top, side and isometric views and a numbered exploded drawing. Any picture can be saved as a PNG.
+Parts are marked *Have* or *Need* based on what you told it you own. Instructions are ordered and come with time estimates. Press **Part Finder** (built in) to find and price parts: it gives you search links across AliExpress, Amazon, DigiKey, Jaycar and more, checks that each part suits your project, and builds a shopping list with totals. Every step that builds something has a blueprint-style picture: the pieces for that step in colour, everything already built faded, and dimension lines in millimetres. Wiring steps show the circuit instead. At the bottom there is a **Finished build** sheet with front, top, side and isometric views and a numbered exploded drawing. Any picture can be saved as a PNG.
 
 ### 3D model
 - Spin, zoom and pan the model. Hover a part to see its size, click it to isolate it.
