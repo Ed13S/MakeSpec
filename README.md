@@ -68,7 +68,7 @@ The circuit can be shown as a proper schematic with **[WireFrame](https://github
 - **Keep the tab open while it generates.** Closing or refreshing the page stops it. You can switch to another tab or window, and if you allow notifications, MakeSpec tells you when the plan is ready.
 - **Big projects take longer.** The detailed 3D model makes the AI's answer larger, so complex builds can take a couple of minutes.
 - **Mac app:** [Download MakeSpec for Mac](https://github.com/Ed13S/MakeSpec/releases/latest/download/MakeSpec.dmg). Open it, drag MakeSpec into Applications, then run `xattr -cr /Applications/MakeSpec.app` in Terminal once (the app is not signed by Apple) and open it. Double-clicking a `.spec` file opens it in the app. It still needs an internet connection for the AI.
-- **Google Drive:** on the website you can save your projects to your own Google Drive and open them again from any device with **Save to Google Drive** and **Open from Google Drive**. MakeSpec can only see files it saved itself.
+- **Google Drive:** sign in with Google on the first page to see your saved projects. On the website or in the Mac app you can save your projects to your own Google Drive and open them again from any device with **Save to Google Drive** and **Open from Google Drive**. MakeSpec can only see files it saved itself.
 - **Use a modern browser** (recent Chrome, Edge, Firefox or Safari) with WebGL, which the 3D view needs.
 
 ---
