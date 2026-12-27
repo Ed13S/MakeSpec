@@ -17,7 +17,7 @@ It runs entirely in your web browser. There is nothing to install and no account
 ## Quick start
 
 1. **Get a free API key.** MakeSpec uses Google's Gemini AI. Go to [Google AI Studio](https://aistudio.google.com/apikey), sign in with a Google account and create a key.
-2. **Open the MakeSpec website** (linked from this repository's About box).
+2. **Open [MakeSpec](https://ed13s.github.io/MakeSpec/).**
 3. **Paste your key** into the *API key* box. It is saved in your browser only.
 4. **Describe your project.** Only the idea is required. The more you say about size, style and features, the better the result. Tell it what parts you already own and your skill level, and it will tailor the plan.
 5. Press **Generate spec**. A detailed plan can take a minute or two, but you don't have to wait for the end: the parts list, 3D shapes, tools and steps appear on the page as the AI writes them, so you can already read and rotate what is there.
@@ -28,7 +28,7 @@ It runs entirely in your web browser. There is nothing to install and no account
 ## What you get
 
 ### Parts, tools and steps
-Parts are marked *Have* or *Need* based on what you told it you own. Instructions are ordered and come with time estimates. Every step that builds something has a blueprint-style picture: the pieces for that step in colour, everything already built faded, and dimension lines in millimetres. Wiring steps show the circuit instead. At the bottom there is a **Finished build** sheet with front, top, side and isometric views and a numbered exploded drawing. Any picture can be saved as a PNG.
+Parts are marked *Have* or *Need* based on what you told it you own. Instructions are ordered and come with time estimates. Send the list to **[Part Finder](https://ed13s.github.io/Part-Finder/)** to find and price parts. Every step that builds something has a blueprint-style picture: the pieces for that step in colour, everything already built faded, and dimension lines in millimetres. Wiring steps show the circuit instead. At the bottom there is a **Finished build** sheet with front, top, side and isometric views and a numbered exploded drawing. Any picture can be saved as a PNG.
 
 ### 3D model
 - Spin, zoom and pan the model. Hover a part to see its size, click it to isolate it.
@@ -94,6 +94,7 @@ Everything below runs in your browser with nothing to install. My main site is <
 | [Part Doctor](https://ed13s.github.io/doc/) | Check and repair Fritzing parts |
 | [Enclosure Generator](https://ed13s.github.io/Enclosure-Generator/) | AI-made 3D-printable cases |
 | [Exam Timer](https://ed13s.github.io/Exam-Timer/) | Reading and writing time countdown |
+| [Part Finder](https://ed13s.github.io/Part-Finder/) | Find and price the parts for your build |
 <!-- more-tools:end -->
 
 ## Licence
