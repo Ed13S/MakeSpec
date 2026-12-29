@@ -1,7 +1,7 @@
 {
  "name": "makespec",
  "productName": "MakeSpec",
- "version": "6.0.0",
+ "version": "6.0.1",
  "main": "main.js",
  "license": "SEE LICENSE IN ../LICENSE",
  "scripts": {
