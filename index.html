@@ -621,7 +621,15 @@
   <div>
     <div class="brand">MAKE<span>SPEC</span></div>
     <div class="tagline">Describe the build. Get the parts, materials, procedure, and a live 3D layout.</div>
-    <div class="tagline" id="macDownloadWrap" style="margin-top:6px">Download the app: <a id="macDownload" href="https://github.com/Ed13S/MakeSpec/releases/latest/download/MakeSpec.dmg" download="MakeSpec.dmg">Mac (Apple Silicon)</a> · <a href="https://github.com/Ed13S/MakeSpec/releases/latest/download/MakeSpec-Intel.dmg" download="MakeSpec-Intel.dmg">Mac (Intel)</a> · <a href="https://github.com/Ed13S/MakeSpec/releases/latest/download/MakeSpec-Setup.exe" download="MakeSpec-Setup.exe">Windows</a></div>
+    <div class="tagline" id="macDownloadWrap" style="margin-top:6px;position:relative">
+      <details id="dlMenu" style="display:inline-block">
+        <summary class="btn secondary" style="list-style:none;cursor:pointer;display:inline-block">Download &#9662;</summary>
+        <div style="position:absolute;z-index:50;margin-top:4px;min-width:260px;background:var(--white,#fff);border:1px solid var(--ink,#000);border-radius:4px;padding:6px;box-shadow:3px 3px 0 rgba(0,0,0,.15)">
+          <a id="dlNow" href="https://github.com/Ed13S/MakeSpec/releases/latest/download/MakeSpec.dmg" style="display:block;padding:8px 10px;text-decoration:none">Download for Mac</a>
+          <a href="https://ed13s.github.io/downloads.html" target="_blank" rel="noopener" style="display:block;padding:8px 10px;text-decoration:none">All versions &amp; other systems</a>
+        </div>
+      </details>
+    </div>
     <div style="margin-top:8px"><button type="button" class="btn secondary" id="openPFBtn">Part Finder: find and price parts</button></div>
   </div>
   <div class="stampgrid">
@@ -1005,7 +1013,8 @@ Schema:
       "rotation_deg": { "x": number, "y": number, "z": number },
       "primitives": [
         {
-          "shape": "box" | "rounded_box" | "plate" | "tray" | "cylinder" | "cone" | "tube" | "sphere" | "hemisphere" | "torus",
+          "shape": "box" | "rounded_box" | "plate" | "tray" | "cylinder" | "cone" | "tube" | "sphere" | "hemisphere" | "torus" | "capsule" | "lathe" | "extrude" | "wedge" | "gear" | "hex",
+          "bevel": number, "material": "plastic" | "metal" | "gold" | "rubber" | "glass" | "pcb" | "wood" | "foam" | "ceramic" | "fabric", "teeth": number, "tooth_depth": number, "profile": [ { "x": number, "z": number } or { "r": number, "y": number } ],
           "w": number, "h": number, "d": number,
           "radius": number, "radius_top": number, "inner_radius": number, "tube_radius": number,
           "corner_radius": number, "wall": number,
@@ -1057,7 +1066,15 @@ Rules:
   * tray: open-top box (w, h, d) with wall/floor thickness "wall". Use it for enclosure bases; rotate rx=180 to make a lid.
   * cylinder: radius and h, axis along y. cone: radius is the bottom radius and radius_top the top radius (0 = a point); this also makes tapered/frustum shapes. tube: radius is the outer radius, inner_radius the bore, h the length. sphere: radius. hemisphere: radius, dome facing +y, flat face at y=0 of the primitive. torus: radius is the ring radius, tube_radius the thickness, ring lying flat.
   * x, y, z = where the primitive's centre sits relative to the part origin; rx, ry, rz = its rotation in degrees (e.g. rz=90 lays a cylinder along x). color_hex overrides the part colour for that piece (PCB green, black chips, metal grey, etc.).
-- Use 1 to 10 primitives per part, as many as it takes to be recognisable: a dev board = thin PCB plate + metal shield can + USB port + two pin-header strips; a screw = head cylinder + shaft cylinder; a servo = body + mounting ears + shaft + horn; an enclosure = tray + plate lid with holes for ports; a knob = cylinder + small pointer box; a bearing or spacer = tube; a nose cone = cone. Never reduce a recognisable object to one plain block unless it really is one (plywood, a plain block).
+  * capsule: radius and h (total length including both rounded ends), axis along y (pills, handles, rounded pegs, LED bodies).
+  * lathe: a profile revolved around the y axis. "profile" is a list of {r, y} points from bottom to top (r = distance from the axis, y = height, relative to the primitive centre). Use it for ANYTHING round that is not a plain cylinder: knobs with a skirt, bottles, bowls, wheels with a hub, nose cones, bulbs, domes, speaker cones, bearings, vases, screw heads with a chamfer. 6 to 14 points give a smooth, recognisable result.
+  * extrude: an arbitrary outline pushed up along y by h. "profile" is a list of {x, z} corner points (3 to 40, going round the outline once); use it for L-brackets, wing and fin outlines, airfoil sections, arrows, hexagonal or triangular bodies, door shapes, logos and any non-rectangular flat piece.
+  * wedge: a ramp, w by d footprint, tall (h) at one end (-x) and sloping to zero at the other (+x). Use rotation to aim it (gussets, ramps, wedges, door stops).
+  * gear: radius is the tip radius, "teeth" the tooth count, "tooth_depth" the tooth height, inner_radius the bore, h the thickness.
+  * hex: hexagonal prism with radius to the corners, h the height, optional inner_radius bore (nuts, bolt heads, standoffs).
+  * bevel: edge rounding in mm for box, rounded_box, plate and extrude. Real objects never have razor edges: use 0.5 to 2 mm on most solid pieces.
+  * material: "plastic" (default), "metal" (steel, aluminium, screws, shields), "gold" (pins, contacts), "rubber" (tyres, feet, grips), "glass" (lenses, screens, clear covers), "pcb", "wood", "foam", "ceramic", "fabric". Pick the real material: it changes how the piece catches the light.
+- Use 6 to 30 primitives per part. Detail is what makes the model look real, so add everything a person would see: a dev board = PCB plate with mounting holes + metal shield can + USB connector + two rows of gold pin headers + a tiny antenna + chips + buttons; a screw = chamfered head (lathe) + slotted cross (two thin boxes) + threaded shaft; a servo = body + mounting ears with holes + gear cover + output shaft + horn with holes + cable stub; an enclosure = tray with rounded corners and bevel + lid plate with port cut-outs, vent slots, screw bosses and corner posts; a knob = lathe body with skirt + pointer line + grip ridges; a bearing = two tubes + balls; a battery = body + positive nub + wrapper stripe in a second colour; a wheel = lathe tyre + hub + spokes + axle. Use at least three colours or materials on anything that is not a plain block, and never reduce a recognisable object to one plain block unless it really is one (plywood, a plain block).
 - Use accurate real-world sizes. Common ones: ESP32 DevKitC 55x28 PCB (1.6 thick, about 13 tall with headers); Arduino Uno 68.6x53.4; Nano 45x18; Raspberry Pi 4 85x56x17; Pi Pico 51x21; SG90 servo body 23x12.5x22; NEMA17 motor 42x42x40 with a 5 mm shaft; 18650 cell diameter 18.6 length 65; AA cell diameter 14.5 length 50.5; 9V battery 48.5x26.5x17.5; 0.96in OLED module 27x27x4; 16x2 LCD 80x36x12; 5 mm LED diameter 5 height 8.6; 6 mm push button 6x6x4.3; M3 screw head diameter 5.5 height 3 shaft diameter 3; M3 nut 5.5 across flats, 2.4 thick; half-size breadboard 82x55x10.
 - printable: set true only for parts the builder 3D prints (enclosures, brackets, mounts, knobs, printed gears, spacers). Printed parts must be sized to print (ideally under 200 mm on each side), have walls of at least 2 mm, and show real openings (use plate "holes" or compose from tray/plate pieces so port cutouts, screw holes and vents are visible). Everything else (boards, modules, motors, fasteners, wire, batteries, plywood, tools) is printable=false: it is shown for layout and fit only.
 - instances: for a part that appears in several places (4 screws, 4 standoffs, 2 wheels) give it ONE entry with the "qty", and list each placement in "instances" (each with its own position_mm and rotation_deg). The part-level position_mm is then ignored. Leave "instances" out for a part that appears once.
@@ -1130,7 +1147,9 @@ const SPEC_RESPONSE_SCHEMA = {
             items: {
               type: "object",
               properties: {
-                shape: { type: "string", enum: ["box", "rounded_box", "plate", "tray", "cylinder", "cone", "tube", "sphere", "hemisphere", "torus"] },
+                shape: { type: "string", enum: ["box", "rounded_box", "plate", "tray", "cylinder", "cone", "tube", "sphere", "hemisphere", "torus", "capsule", "lathe", "extrude", "wedge", "gear", "hex"] },
+                bevel: { type: "number" }, material: { type: "string" }, teeth: { type: "number" }, tooth_depth: { type: "number" },
+                profile: { type: "array", items: { type: "object", properties: { x: { type: "number" }, z: { type: "number" }, r: { type: "number" }, y: { type: "number" } } } },
                 w: { type: "number" }, h: { type: "number" }, d: { type: "number" },
                 radius: { type: "number" }, radius_top: { type: "number" },
                 inner_radius: { type: "number" }, tube_radius: { type: "number" },
@@ -2167,11 +2186,22 @@ function roundedRectShape(w, d, r){
 }
 
 // extrude a 2D shape into a slab of the given thickness, centred on the origin, thickness along +y
-function slab(shape, thickness){
+function slab(shape, thickness, bevel){
+  const b = clamp(numOr(bevel, 0), 0, Math.max(thickness / 2 - 0.02, 0));
+  if (b > 0.05){
+    // the bevel grows the outline by b on every side, so callers pass a shape already shrunk by b
+    const g = new THREE.ExtrudeGeometry(shape, { depth: Math.max(thickness - 2 * b, 0.02), bevelEnabled: true, bevelThickness: b, bevelSize: b, bevelOffset: 0, bevelSegments: 3, curveSegments: 32 });
+    g.rotateX(-Math.PI / 2);
+    g.translate(0, -(thickness - 2 * b) / 2, 0);
+    return g;
+  }
   const g = new THREE.ExtrudeGeometry(shape, { depth: thickness, bevelEnabled: false, curveSegments: 32 });
   g.rotateX(-Math.PI / 2);          // shape (x, y) -> world (x, -z); extrusion -> +y
   g.translate(0, -thickness / 2, 0);
   return g;
+}
+function profilePts(q, key1, key2){
+  return (Array.isArray(q.profile) ? q.profile : []).map(o => o && [numOr(o[key1], NaN), numOr(o[key2], NaN)]).filter(a => a && Number.isFinite(a[0]) && Number.isFinite(a[1]));
 }
 
 function primitiveGeometries(q){
@@ -2211,14 +2241,70 @@ function primitiveGeometries(q){
     }
     case 'plate': case 'rounded_box': {
       const corner = numOr(q.corner_radius, shape === 'rounded_box' ? Math.min(w, d) * 0.1 : 0);
-      const s = roundedRectShape(w, d, corner);
+      const defB = shape === 'rounded_box' ? Math.min(h * 0.18, 1.5) : 0;
+      const b = clamp(numOr(q.bevel, defB), 0, Math.max(Math.min(w, d, h) / 2 - 0.05, 0));
+      const s = roundedRectShape(w - 2 * b, d - 2 * b, Math.max(corner - b, 0));
       (Array.isArray(q.holes) ? q.holes : []).slice(0, 60).forEach(ho => {
         if (!ho) return;
         const hp = new THREE.Path();
-        hp.absarc(numOr(ho.x, 0), -numOr(ho.z, 0), Math.max(numOr(ho.radius, 1.5), 0.2), 0, Math.PI * 2, true);
+        hp.absarc(numOr(ho.x, 0), -numOr(ho.z, 0), Math.max(numOr(ho.radius, 1.5), 0.2) + b, 0, Math.PI * 2, true);
         s.holes.push(hp);
       });
-      geos.push(slab(s, h));
+      geos.push(slab(s, h, b));
+      break;
+    }
+    case 'capsule': {
+      const rr = Math.min(r, h / 2), body = Math.max(h - 2 * rr, 0), pts = [];
+      for (let i = 0; i <= 10; i++){ const a = i / 10 * Math.PI / 2; pts.push(new THREE.Vector2(Math.sin(a) * rr, -body / 2 - Math.cos(a) * rr)); }
+      for (let i = 0; i <= 10; i++){ const a = i / 10 * Math.PI / 2; pts.push(new THREE.Vector2(Math.cos(a) * rr, body / 2 + Math.sin(a) * rr)); }
+      geos.push(new THREE.LatheGeometry(pts, 40));
+      break;
+    }
+    case 'lathe': {
+      const pts = profilePts(q, 'r', 'y').map(a => new THREE.Vector2(Math.max(a[0], 0), a[1]));
+      if (pts.length >= 2){ geos.push(new THREE.LatheGeometry(pts, 48)); break; }
+      geos.push(new THREE.CylinderGeometry(r, r, h, 40));
+      break;
+    }
+    case 'extrude': {
+      const pts = profilePts(q, 'x', 'z');
+      if (pts.length >= 3){
+        const sh = new THREE.Shape(pts.map(a => new THREE.Vector2(a[0], -a[1])));
+        const b = clamp(numOr(q.bevel, 0), 0, Math.max(h / 2 - 0.05, 0));
+        geos.push(slab(sh, h, b));
+        break;
+      }
+      geos.push(new THREE.BoxGeometry(w, h, d));
+      break;
+    }
+    case 'wedge': {
+      const sh = new THREE.Shape(); sh.moveTo(-w / 2, -h / 2); sh.lineTo(w / 2, -h / 2); sh.lineTo(-w / 2, h / 2); sh.closePath();
+      const g = new THREE.ExtrudeGeometry(sh, { depth: d, bevelEnabled: false });
+      g.translate(0, 0, -d / 2);
+      geos.push(g);
+      break;
+    }
+    case 'gear': {
+      const n = clamp(Math.round(numOr(q.teeth, 14)), 6, 72), td = clamp(numOr(q.tooth_depth, r * 0.18), 0.2, r * 0.5), root = r - td;
+      const sh = new THREE.Shape(), step = Math.PI * 2 / n;
+      for (let i = 0; i < n; i++){
+        const a = i * step;
+        const pt = [[root, a], [r, a + step * 0.2], [r, a + step * 0.5], [root, a + step * 0.7]];
+        pt.forEach((c, k) => { const x = Math.cos(c[1]) * c[0], y = Math.sin(c[1]) * c[0]; (i === 0 && k === 0) ? sh.moveTo(x, y) : sh.lineTo(x, y); });
+      }
+      sh.closePath();
+      const bore = numOr(q.inner_radius, 0);
+      if (bore > 0.1){ const hp = new THREE.Path(); hp.absarc(0, 0, Math.min(bore, root - 0.2), 0, Math.PI * 2, true); sh.holes.push(hp); }
+      geos.push(slab(sh, h));
+      break;
+    }
+    case 'hex': {
+      const sh = new THREE.Shape();
+      for (let i = 0; i < 6; i++){ const a = i * Math.PI / 3, x = Math.cos(a) * r, y = Math.sin(a) * r; i ? sh.lineTo(x, y) : sh.moveTo(x, y); }
+      sh.closePath();
+      const bore = numOr(q.inner_radius, 0);
+      if (bore > 0.1){ const hp = new THREE.Path(); hp.absarc(0, 0, Math.min(bore, r * 0.85), 0, Math.PI * 2, true); sh.holes.push(hp); }
+      geos.push(slab(sh, h));
       break;
     }
     case 'tray': {
@@ -2233,8 +2319,11 @@ function primitiveGeometries(q){
       geos.push(floor, walls);
       break;
     }
-    default:
-      geos.push(new THREE.BoxGeometry(w, h, d));
+    default: {
+      const b = clamp(numOr(q.bevel, Math.min(w, h, d) >= 3 ? Math.min(Math.min(w, h, d) * 0.06, 0.8) : 0), 0, Math.max(Math.min(w, h, d) / 2 - 0.05, 0));
+      if (b > 0.05) geos.push(slab(roundedRectShape(w - 2 * b, d - 2 * b, 0), h, b));
+      else geos.push(new THREE.BoxGeometry(w, h, d));
+    }
   }
   return geos;
 }
@@ -2252,17 +2341,25 @@ function buildPrimitive(q, mat, edgeMat){
   return g;
 }
 
+const MAT_LOOK = {
+  plastic: { r: 0.45, m: 0.03 }, metal: { r: 0.34, m: 0.55 }, gold: { r: 0.3, m: 0.6, c: '#d4a73a' }, rubber: { r: 0.92, m: 0 },
+  glass: { r: 0.08, m: 0.1, op: 0.38 }, pcb: { r: 0.5, m: 0.05 }, wood: { r: 0.82, m: 0 }, foam: { r: 0.97, m: 0 },
+  ceramic: { r: 0.25, m: 0.02 }, fabric: { r: 0.98, m: 0 }
+};
 function buildPartTemplate(part){
   const group = new THREE.Group();
   const mats = new Map();
   part.materials = [];
   part.edgeMat = new THREE.LineBasicMaterial({ color: 0x18232d, transparent: true, opacity: 0.62 });
-  part.prims.slice(0, 40).forEach(q => {
-    const color = isHexColor(q.color_hex) ? q.color_hex : part.color;
-    let mat = mats.get(color);
+  part.prims.slice(0, 90).forEach(q => {
+    const look = MAT_LOOK[String(q.material || '').toLowerCase()] || null;
+    const color = look && look.c && !isHexColor(q.color_hex) ? look.c : (isHexColor(q.color_hex) ? q.color_hex : part.color);
+    const mkey = color + '|' + (look ? String(q.material).toLowerCase() : '');
+    let mat = mats.get(mkey);
     if (!mat){
-      mat = new THREE.MeshStandardMaterial({ color, roughness: 0.6, metalness: 0.08, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
-      mats.set(color, mat);
+      mat = new THREE.MeshStandardMaterial({ color, roughness: look ? look.r : 0.55, metalness: look ? look.m : 0.05, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+      if (look && look.op){ mat.userData.glass = look.op; mat.transparent = true; mat.opacity = look.op; mat.depthWrite = false; }
+      mats.set(mkey, mat);
       part.materials.push(mat);
     }
     group.add(buildPrimitive(q, mat, part.edgeMat));
@@ -2357,7 +2454,7 @@ function initViewer(){
 
   V.scene = new THREE.Scene();
   V.camera = new THREE.PerspectiveCamera(32, 1.6, 1, 100000);
-  V.scene.add(new THREE.HemisphereLight(0xffffff, 0xaebbc8, 0.78));
+  V.scene.add(new THREE.HemisphereLight(0xffffff, 0xaebbc8, V.scene.environment ? 0.42 : 0.78));
   V.keyLight = new THREE.DirectionalLight(0xffffff, 0.75);
   V.keyLight.castShadow = true;
   V.keyLight.shadow.mapSize.set(2048, 2048);
@@ -2563,9 +2660,10 @@ function applyHighlight(){
       if (i.line) i.line.visible = !hidden && (V.tl.on ? 1 - V.tl.prog : V.explode) > 0.02;
     });
     p.materials.forEach(m => {
-      if (m.transparent !== ghost){ m.transparent = ghost; m.needsUpdate = true; }
-      m.opacity = ghost ? 0.13 : 1;
-      m.depthWrite = !ghost;
+      const glass = m.userData.glass || 0, tr = ghost || !!glass;
+      if (m.transparent !== tr){ m.transparent = tr; m.needsUpdate = true; }
+      m.opacity = ghost ? 0.13 : (glass || 1);
+      m.depthWrite = !ghost && !glass;
       m.emissive.setHex(selected ? 0x6b3a0c : (V.tl.on && V.tl.focus.has(p.index) ? 0x173f7a : (hover ? 0x2d3b47 : 0x000000)));
     });
     p.edgeMat.opacity = ghost ? 0.1 : 0.62;
@@ -3681,6 +3779,20 @@ document.documentElement.classList.add(IS_MAC ? 'os-mac' : 'os-other');
     else if (k === 's' && state.currentSpec) click('exportBtn');
     else if (k === 'o') click('importBtn');
   });
+})();
+// ---- download button: pick the right app for this computer ----
+(function(){
+  const B = 'https://github.com/Ed13S/MakeSpec/releases/latest/download/', a = document.getElementById('dlNow');
+  if (!a) return;
+  const plat = ((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '') + ' ' + navigator.userAgent;
+  const set = (label, file) => { a.textContent = label; a.href = B + file; a.setAttribute('download', file); };
+  if (/Win/i.test(plat)) set('Download for Windows', 'MakeSpec-Setup.exe');
+  else if (/Mac/i.test(plat) && !/iPhone|iPad|iPod/i.test(plat)) {
+    set('Download for Mac (Apple Silicon)', 'MakeSpec.dmg');
+    if (navigator.userAgentData && navigator.userAgentData.getHighEntropyValues)
+      navigator.userAgentData.getHighEntropyValues(['architecture']).then(v => { if (v.architecture === 'x86') set('Download for Mac (Intel)', 'MakeSpec-Intel.dmg'); }).catch(() => {});
+  } else { a.style.display = 'none'; }   // phones and Linux: the web version works, other builds are on the downloads page
+  document.addEventListener('click', e => { const d = document.getElementById('dlMenu'); if (d && d.open && !d.contains(e.target)) d.open = false; });
 })();
 let pfPending = null, pfReady = false;
 const pfFrame = document.getElementById('pfFrame');
