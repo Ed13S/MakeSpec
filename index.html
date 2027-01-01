@@ -4352,6 +4352,196 @@ function setBusy(button, statusEl, busy, busyText){
   statusEl.innerHTML = busy ? `<span class="spinner"></span>${busyText}` : '';
 }
 
+
+// ============================================================
+// PARALLEL GENERATION PIPELINE
+// The spec is built in small pieces that run side by side, and each piece appears the moment it is ready:
+// outline (parts/tools/materials) -> layout (where each part sits) -> 3D detail per few parts, steps and circuit/code in parallel.
+// ============================================================
+const _sleep = ms => new Promise(r => setTimeout(r, ms));
+let _slots = 0; const _waiters = [];
+async function withSlot(fn){
+  while (_slots >= 4) await new Promise(r => _waiters.push(r));
+  _slots++;
+  try { return await fn(); } finally { _slots--; const w = _waiters.shift(); if (w) w(); }
+}
+function stageSchema(topKeys, partKeys, required, extraPart){
+  const S = JSON.parse(JSON.stringify(SPEC_RESPONSE_SCHEMA));
+  const props = {};
+  topKeys.forEach(k => { if (S.properties[k]) props[k] = S.properties[k]; });
+  if (partKeys && props.parts){
+    const pp = props.parts.items.properties, np = {};
+    partKeys.forEach(k => { if (pp[k]) np[k] = pp[k]; });
+    Object.assign(np, extraPart || {});
+    props.parts.items.properties = np;
+    props.parts.items.required = ['name'];
+  }
+  return { type: S.type, properties: props, required: required || [], propertyOrdering: topKeys };
+}
+function parseLooseJSON(raw){
+  const cleaned = String(raw || '').trim().replace(/^```json\s*/i, '').replace(/^```\s*/, '').replace(/```\s*$/, '');
+  return JSON.parse(cleaned);
+}
+async function stageGemini(apiKey, user, schema, o){
+  const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+    body: JSON.stringify({
+      contents: [{ role: 'user', parts: [{ text: user }] }],
+      systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+      generationConfig: { responseMimeType: 'application/json', responseSchema: schema, thinkingConfig: { thinkingBudget: o.thinking || 0 } }
+    })
+  });
+  if (!res.ok){
+    const errBody = await res.text();
+    let msg = `Gemini API error (${res.status})`;
+    try { msg += ': ' + (JSON.parse(errBody).error?.message || errBody); } catch(e){ msg += ': ' + errBody; }
+    throw new Error(msg);
+  }
+  let raw = '', streamErr = null;
+  await readSSE(res, d => {
+    if (d.error){ streamErr = d.error.message || 'Gemini stream error'; return; }
+    const t = (d.candidates?.[0]?.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join('');
+    if (t){ raw += t; if (o.onText) o.onText(raw); }
+  });
+  if (streamErr) throw new Error(streamErr);
+  try { return parseLooseJSON(raw); } catch(e){ throw new Error('Gemini returned incomplete JSON (the reply may have been cut off).'); }
+}
+async function stageOpenRouter(apiKey, user, o){
+  const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiKey}`, 'HTTP-Referer': location.href, 'X-Title': 'MAKESPEC' },
+    body: JSON.stringify({ model: els.openroutermodel.value.trim() || 'openrouter/free', messages: [{ role: 'system', content: SYSTEM_PROMPT }, { role: 'user', content: user }], response_format: { type: 'json_object' }, stream: true })
+  });
+  if (!res.ok){
+    const errBody = await res.text();
+    let msg = `OpenRouter API error (${res.status})`;
+    try { msg += ': ' + (JSON.parse(errBody).error?.message || errBody); } catch(e){ msg += ': ' + errBody; }
+    throw new Error(msg);
+  }
+  let raw = '';
+  await readSSE(res, d => { const t = d.choices?.[0]?.delta?.content; if (t){ raw += t; if (o.onText) o.onText(raw); } });
+  try { return parseLooseJSON(raw); } catch(e){ throw new Error('OpenRouter returned something that was not valid JSON.'); }
+}
+async function stageCall(user, schema, o){
+  o = o || {};
+  const gk = els.apikey.value.trim(), ok = els.openrouterkey.value.trim();
+  return withSlot(async () => {
+    let lastErr;
+    for (let attempt = 0; attempt < 3; attempt++){
+      try {
+        if (gk){
+          try { return await stageGemini(gk, user, schema, o); }
+          catch(e){ lastErr = e; if (!ok) throw e; }
+        }
+        if (ok) return await stageOpenRouter(ok, user, o);
+      } catch(e){
+        lastErr = e;
+        if (!/429|503|500|overload|quota|rate|cut off|incomplete|valid JSON/i.test(e.message)) break;
+        await _sleep(2500 * (attempt + 1));
+      }
+    }
+    throw lastErr || new Error('No AI provider configured.');
+  });
+}
+
+const PART_ID_KEYS = ['name', 'qty', 'status', 'notes', 'price_aud', 'where_to_buy', 'alternative', 'printable', 'color_hex'];
+function partsDigest(parts, withSize){
+  return (parts || []).map((p, i) => `${i + 1}. ${p.name} x${p.qty || 1} (${p.status || 'need'})${p.printable ? ' [3D printed]' : ''}${p.notes ? ' - ' + p.notes : ''}${withSize && p.size_mm ? ` | bounding box mm w=${p.size_mm.w} h=${p.size_mm.h} d=${p.size_mm.d}, centred at origin` : ''}`).join('\n');
+}
+function findPart(spec, name, idx, total){
+  const n = String(name || '').trim().toLowerCase();
+  let hit = spec.parts.find(p => String(p.name).trim().toLowerCase() === n);
+  if (!hit && spec.parts.length === total && idx != null) hit = spec.parts[idx];
+  return hit;
+}
+
+async function runPipeline(){
+  const idea = buildInitialPrompt().replace(/\nProduce the full[^\n]*$/, '');
+  const spec = { project_title: 'Drafting…', summary: '', parts: [], equipment: [], materials: [], procedure: [], safety_notes: [], open_questions: [] };
+  const failed = [], stages = { outline: '…', layout: '·', detail: '·', steps: '·', circuit: '·' };
+  let detailDone = 0, detailTotal = 0;
+  const chips = () => {
+    const d = detailTotal ? `${detailDone}/${detailTotal}` : stages.detail;
+    return `Outline ${stages.outline} · Layout ${stages.layout} · 3D detail ${d} · Steps ${stages.steps} · Circuit & code ${stages.circuit}`;
+  };
+  const status = () => { els.genStatus.className = 'status'; els.genStatus.innerHTML = `<span class="spinner"></span>${chips()}`; };
+  const draw = () => {
+    try {
+      streamUI.cache = {};
+      renderSpec(spec, { streaming: true });
+      const b = document.getElementById('streamBanner');
+      b.style.display = ''; b.textContent = `Still generating, new pieces appear as they finish. ${chips()}`;
+    } catch(e){ console.warn('Progressive render failed:', e); }
+    status();
+  };
+
+  // 1. outline: fast, no geometry
+  streamUI.begin('generate'); state.onText = streamUI.feed;
+  const outline = await stageCall(
+    `${idea}\n\nSTAGE 1 OF 4: OUTLINE ONLY. Return project_title, summary, assumptions, front_axis, parts (identity only: name, qty, status, notes, price_aud, where_to_buy, alternative, printable, color_hex), equipment, materials, safety_notes and open_questions. Do NOT output positions, primitives, procedure, circuit or code: later stages do those. List parts in build order. Be complete but concise.`,
+    stageSchema(['project_title', 'summary', 'assumptions', 'front_axis', 'parts', 'equipment', 'materials', 'safety_notes', 'open_questions'], PART_ID_KEYS, ['project_title', 'summary', 'parts', 'equipment', 'materials']),
+    { thinking: 0, onText: streamUI.feed }
+  );
+  streamUI.end(); state.onText = null;
+  ['project_title', 'summary', 'assumptions', 'front_axis', 'equipment', 'materials', 'safety_notes', 'open_questions'].forEach(k => { if (outline[k] != null) spec[k] = outline[k]; });
+  spec.parts = (outline.parts || []).filter(p => p && p.name);
+  if (!spec.parts.length) throw new Error('The AI did not return any parts. Try again.');
+  stages.outline = '✓'; stages.layout = '…'; stages.steps = '…'; stages.circuit = '…';
+  draw();
+  els.outputSheet.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+  const head = `${idea}\n\nProject: ${spec.project_title}\nSummary: ${spec.summary}\nFront axis: ${spec.front_axis || '+z'}\n\nPARTS:\n`;
+  const guard = (stageName, key, fn) => fn().then(() => { stages[key] = '✓'; }, err => { stages[key] = '✗'; failed.push(`${stageName} (${err.message})`); console.warn(stageName, err); }).then(draw);
+
+  // 2a. procedure, 2b. circuit and code run at the same time as the layout
+  const pSteps = guard('Procedure', 'steps', async () => {
+    const r = await stageCall(`${head}${partsDigest(spec.parts)}\n\nSTAGE: PROCEDURE. Return the full step-by-step procedure (every step with its diagram data) and cut_list if anything must be cut. Use the exact part names above in focus_parts, parts_in_view and demo anchors. Return no other keys.`,
+      stageSchema(['procedure', 'cut_list'], null, ['procedure']), { thinking: 0 });
+    spec.procedure = r.procedure || []; if (r.cut_list) spec.cut_list = r.cut_list;
+  });
+  const pCirc = guard('Circuit and code', 'circuit', async () => {
+    const r = await stageCall(`${head}${partsDigest(spec.parts)}\n\nSTAGE: CIRCUIT AND CODE. If the project is electronic, return circuit (connections and pinouts) and code (ready to flash). If it is not electronic, return an empty circuit and an empty code array. Return no other keys.`,
+      stageSchema(['circuit', 'code'], null, []), { thinking: 0 });
+    if (r.circuit) spec.circuit = r.circuit; if (r.code) spec.code = r.code;
+  });
+
+  // 3. layout, then 3D detail in small parallel batches
+  await guard('Layout', 'layout', async () => {
+    const r = await stageCall(`${head}${partsDigest(spec.parts)}\n\nSTAGE: LAYOUT. For every part give its assembled position_mm (the centre of its bounding box) and rotation_deg, explode_offset_mm, instances (when qty > 1, one entry per copy, spread out so copies never overlap) and size_mm (bounding box w, h, d in millimetres, realistic real-world size). Millimetres, y up, parts resting correctly on the workplane and on each other, nothing overlapping, following the front axis rules. One entry per part, using the exact names above.`,
+      stageSchema(['parts'], ['name', 'position_mm', 'rotation_deg', 'explode_offset_mm', 'instances'], ['parts'], { size_mm: { type: 'object', properties: { w: { type: 'number' }, h: { type: 'number' }, d: { type: 'number' } } } }),
+      { thinking: 1024 });
+    (r.parts || []).forEach((lp, i) => {
+      const part = findPart(spec, lp.name, i, (r.parts || []).length); if (!part) return;
+      ['position_mm', 'rotation_deg', 'explode_offset_mm', 'instances', 'size_mm'].forEach(k => { if (lp[k] != null) part[k] = lp[k]; });
+      const sz = lp.size_mm || {};
+      if (sz.w && sz.h && sz.d) part.primitives = [{ shape: 'rounded_box', w: sz.w, h: sz.h, d: sz.d }];   // correct-size block until the detail arrives
+    });
+  });
+
+  const chunks = [];
+  for (let i = 0; i < spec.parts.length; i += 3) chunks.push(spec.parts.slice(i, i + 3));
+  detailTotal = chunks.length; stages.detail = '…'; draw();
+  const pDetail = chunks.map(chunk => guard('3D detail', 'detail', async () => {
+    const names = spec.parts.map(p => p.name).join(', ');
+    const r = await stageCall(`${head}${partsDigest(spec.parts)}\n\nSTAGE: 3D DETAIL. Build the detailed 3D model for ONLY these parts (the others are being modelled separately; they are listed only so you understand the assembly: ${names}):\n${partsDigest(chunk, true)}\n\nFor each part return its name, colour_hex if it should change, pins (if electronic) and primitives. The part origin is the centre of its bounding box; primitive x, y, z are relative to that origin and every primitive must stay inside the given bounding box. Follow the primitive rules exactly and use the full detail described there (6 to 30 primitives, real materials, bevels, lathe for round things, holes, ports, fastenings). Make each part instantly recognisable.`,
+      stageSchema(['parts'], ['name', 'color_hex', 'primitives', 'pins'], ['parts']), { thinking: 1024 });
+    (r.parts || []).forEach((dp, i) => {
+      const part = findPart(spec, dp.name, null, 0) || chunk[i]; if (!part) return;
+      if (Array.isArray(dp.primitives) && dp.primitives.length) part.primitives = dp.primitives;
+      if (dp.pins) part.pins = dp.pins;
+      if (dp.color_hex) part.color_hex = dp.color_hex;
+    });
+    detailDone++;
+  }).then(() => { if (detailDone >= detailTotal) stages.detail = '✓'; }));
+  await Promise.all([pSteps, pCirc, ...pDetail]);
+
+  stages.detail = failed.some(f => f.startsWith('3D')) ? '✗' : '✓';
+  state.messages = [{ role: 'user', content: buildInitialPrompt() }, { role: 'assistant', content: JSON.stringify(spec) }];
+  spec._failedStages = failed;
+  return spec;
+}
+
 els.generateBtn.addEventListener('click', async () => {
   if (!els.idea.value.trim()){
     els.genStatus.className = 'status err';
@@ -4361,29 +4551,29 @@ els.generateBtn.addEventListener('click', async () => {
   setBusy(els.generateBtn, els.genStatus, true, 'Drafting spec…');
   streamUI.begin('generate'); state.onText = streamUI.feed;
   askNotifyPermission();
+  let finalStatus = null;
   try {
     state.messages = [];
     state.revision = 0;
-    const spec = await callAI(buildInitialPrompt());
+    const spec = await runPipeline();
     streamUI.end(); state.onText = null;
     streamUI.cache = {};
+    const failedStages = spec._failedStages || []; delete spec._failedStages;
     renderSpec(spec);
     els.stampRev.textContent = '0';
     els.stampStatus.textContent = 'Generated';
     els.revBadge.style.display = 'none';
     els.revHistory.innerHTML = '';
-    els.genStatus.className = 'status ok';
-    els.genStatus.textContent = 'Spec generated.';
-    els.outputSheet.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    finalStatus = [failedStages.length ? 'status err' : 'status ok', failedStages.length ? 'Spec generated, but some pieces failed: ' + failedStages.map(f => f.split(' (')[0]).join(', ') + '. Use Revise to ask for them again.' : 'Spec generated.'];
     notifyIfHidden('Your build spec is ready', spec.project_title || '');
   } catch(err){
-    els.genStatus.className = 'status err';
-    els.genStatus.textContent = err.message;
+    finalStatus = ['status err', err.message];
   } finally {
     streamUI.end(); state.onText = null;
     setBusy(els.generateBtn, els.genStatus, false, '');
     els.generateBtn.disabled = false;
     els.generateBtn.textContent = 'Generate spec';
+    if (finalStatus){ els.genStatus.className = finalStatus[0]; els.genStatus.textContent = finalStatus[1]; }
   }
 });
 
