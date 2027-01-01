@@ -4311,30 +4311,32 @@ async function upgradeDesign(){
   const spec = state.currentSpec; if (!spec) return;
   const g = specGaps(spec);
   const btn = document.getElementById('upgradeBtn'), st = document.getElementById('upgradeStatus');
-  const want = [];
-  if (g.model.length) want.push('For EVERY part: primitives (a detailed multi-solid model), printable, position_mm, rotation_deg, explode_offset_mm, color_hex. Follow the modelling rules and real-world sizes.');
-  if (g.steps || g.model.length) want.push('For EVERY procedure step: diagram, focus_parts and parts_in_view (exact part names, growing as the build progresses), view, exploded and callouts.');
-  if (g.words) want.push('Rewrite every procedure step description and callout that uses coordinates or axis letters (x = 110mm, z = -16mm, (0,12,5)) into plain-English positions a person would say ("about 11 cm back from the nose", "on the left side"). Keep every other fact and the meaning exactly the same. Return the rewritten text in description and callouts.');
-  if (g.axis) want.push('Set front_axis (which way the front/nose of the product points in the 3D coordinates).');
-  if (g.extras) want.push('For EVERY step add why, beginner_tip and done_when.');
-  if (g.shop) want.push('For EVERY part add price_aud (per unit, Australian dollars, 0 if the builder has it), where_to_buy and alternative.');
-  if (g.cut) want.push('Add cut_list: every flat piece cut from sheet or stock with real dimensions (empty array if nothing is cut).');
-  if (g.demo) want.push('For each procedure step that is a technique a beginner could get wrong (balancing the centre of gravity, bending, sanding, gluing, soldering, aligning, trimming, testing), add a demo array following the demo rules, using exact part names. Skip simple steps.');
-  if (g.circuit) want.push('Add the circuit object (components with real pin names, connections).');
-  if (g.code) want.push('Add the code object (complete starter program whose pins match the circuit).');
-  const msg = `This is an existing build spec saved with an older version of MakeSpec. Upgrade it. Keep project_title, summary, every part's name, qty, status and notes, equipment, materials, procedure titles and descriptions (except where an item below says to rewrite them), safety_notes and open_questions exactly as they are (same wording, same order). Only add what is missing:\n- ${want.join('\n- ')}\nReturn the complete spec JSON.\n\nExisting spec:\n${JSON.stringify(spec)}`;
+  const want = [], W_ = {};
+  const W = (tag, text) => { want.push(text); (W_[tag] = W_[tag] || []).push(text); };
+  if (g.model.length) W('model', 'For EVERY part: primitives (a detailed multi-solid model), printable, position_mm, rotation_deg, explode_offset_mm, color_hex. Follow the modelling rules and real-world sizes.');
+  if (g.steps || g.model.length) W('steps', 'For EVERY procedure step: diagram, focus_parts and parts_in_view (exact part names, growing as the build progresses), view, exploded and callouts.');
+  if (g.words) W('words', 'Rewrite every procedure step description and callout that uses coordinates or axis letters (x = 110mm, z = -16mm, (0,12,5)) into plain-English positions a person would say ("about 11 cm back from the nose", "on the left side"). Keep every other fact and the meaning exactly the same. Return the rewritten text in description and callouts.');
+  if (g.axis) W('axis', 'Set front_axis (which way the front/nose of the product points in the 3D coordinates).');
+  if (g.extras) W('extras', 'For EVERY step add why, beginner_tip and done_when.');
+  if (g.shop) W('shop', 'For EVERY part add price_aud (per unit, Australian dollars, 0 if the builder has it), where_to_buy and alternative.');
+  if (g.cut) W('cut', 'Add cut_list: every flat piece cut from sheet or stock with real dimensions (empty array if nothing is cut).');
+  if (g.demo) W('demo', 'For each procedure step that is a technique a beginner could get wrong (balancing the centre of gravity, bending, sanding, gluing, soldering, aligning, trimming, testing), add a demo array following the demo rules, using exact part names. Skip simple steps.');
+  if (g.circuit) W('circuit', 'Add the circuit object (components with real pin names, connections).');
+  if (g.code) W('code', 'Add the code object (complete starter program whose pins match the circuit).');
+  const msg_unused = `This is an existing build spec saved with an older version of MakeSpec. Upgrade it. Keep project_title, summary, every part's name, qty, status and notes, equipment, materials, procedure titles and descriptions (except where an item below says to rewrite them), safety_notes and open_questions exactly as they are (same wording, same order). Only add what is missing:\n- ${want.join('\n- ')}\nReturn the complete spec JSON.\n\nExisting spec:\n${JSON.stringify(spec)}`;
+  const WW = {}; ['model','steps','words','axis','extras','shop','cut','demo','circuit','code'].forEach(k => { WW[k] = W_[k] || []; });
   btn.disabled = true; st.className = 'status'; st.textContent = '';
   streamUI.begin('upgrade'); state.onText = streamUI.feed;
   askNotifyPermission();
   const saved = state.messages;
   try {
     state.messages = [];
-    const ai = await callAI(msg);
+    const { merged, failed } = await runUpgradePipeline(spec, g, WW, st);
     streamUI.end(); state.onText = null; streamUI.cache = {};
-    const merged = mergeUpgrade(spec, ai, g.words);
+    state.messages = [{ role: 'user', content: 'Here is the current build spec.' }, { role: 'assistant', content: JSON.stringify(merged) }];
     renderSpec(merged);
     els.revHistory.insertAdjacentHTML('afterbegin', `<div><strong>Upgrade</strong> (${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}): added 3D model, pictures and circuit from the latest MakeSpec</div>`);
-    st.className = 'status ok'; st.textContent = 'Upgraded.';
+    st.className = failed.length ? 'status err' : 'status ok'; st.textContent = failed.length ? 'Upgraded, but some pieces failed: ' + failed.map(x => x.split(' (')[0]).join(', ') + '. Run Upgrade again to retry them.' : 'Upgraded.';
     notifyIfHidden('Your design is upgraded', merged.project_title || '');
   } catch(err){
     state.messages = saved;
@@ -4542,6 +4544,198 @@ async function runPipeline(){
   return spec;
 }
 
+
+// ============================================================
+// STAGED REVISE AND UPGRADE (same parallel idea as Generate, but only the pieces that need to change are redone)
+// ============================================================
+const _norm = n => String(n || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+const cloneSpec = o => JSON.parse(JSON.stringify(o));
+function ctxSpec(spec, keep){
+  const c = cloneSpec(spec);
+  (c.parts || []).forEach(p => { delete p.primitives; delete p.instances; delete p.pins; });
+  if (!keep.procedure) delete c.procedure;
+  if (!keep.circuit){ delete c.circuit; delete c.code; }
+  if (!keep.cut) delete c.cut_list;
+  return JSON.stringify(c);
+}
+function tracker(el, labels){
+  const st = {}; Object.keys(labels).forEach(k => { st[k] = '·'; });
+  return {
+    set(k, v){ if (k in st) st[k] = v; },
+    text(){ return Object.keys(labels).map(k => `${labels[k]} ${st[k]}`).join(' · '); },
+    show(){ el.className = 'status'; el.innerHTML = `<span class="spinner"></span>${this.text()}`; }
+  };
+}
+function showBanner(text){ const b = document.getElementById('streamBanner'); if (b){ b.style.display = ''; b.textContent = text; } }
+function oneGuard(pr, key, failed, label, fn){
+  return fn().then(() => pr.set(key, '✓'), err => { pr.set(key, '✗'); failed.push(`${label} (${err.message})`); console.warn(label, err); });
+}
+
+// ---------- REVISE ----------
+const TRIAGE_SCHEMA = { type: 'object', properties: { outline: { type: 'boolean' }, layout: { type: 'boolean' }, detail_parts: { type: 'array', items: { type: 'string' } }, steps: { type: 'boolean' }, circuit: { type: 'boolean' } }, required: ['outline', 'layout', 'detail_parts', 'steps', 'circuit'] };
+
+async function runRevisePipeline(req){
+  const spec = cloneSpec(state.currentSpec);
+  const pr = tracker(els.reviseStatus, { plan: 'Plan', outline: 'Parts', layout: 'Layout', detail: '3D detail', steps: 'Steps', circuit: 'Circuit & code' });
+  const failed = [];
+  const draw = () => { try { streamUI.cache = {}; renderSpec(spec, { streaming: true }); showBanner('Applying your revision, new pieces appear as they finish. ' + pr.text()); } catch(e){ console.warn(e); } pr.show(); };
+  pr.set('plan', '…'); pr.show();
+
+  let plan;
+  try {
+    plan = await stageCall(`Revision request: ${req}\n\nCurrent spec (3D geometry omitted):\n${ctxSpec(spec, { procedure: false })}\nBuild step titles: ${(spec.procedure || []).map(s => s.title).join(' | ')}\nHas circuit/code: ${!!(spec.circuit || spec.code)}\n\nDecide which pieces of the spec this revision changes. outline = the parts list, quantities, prices, tools, materials, title, summary or safety notes change (parts added, removed or renamed). layout = where parts sit, their sizes, proportions or orientation change. detail_parts = exact names of existing parts whose own 3D shape, colour or features change (brand new parts are handled automatically). steps = the build procedure must change (nearly always true when parts or layout change). circuit = wiring or code must change. When unsure, say true. Return only those five fields.`,
+      TRIAGE_SCHEMA, { thinking: 0 });
+  } catch(e){ console.warn('Revision planning failed, using a single call instead:', e); return null; }
+  pr.set('plan', '✓');
+
+  const newNames = new Set(), detailNames = new Set((plan.detail_parts || []).map(_norm));
+  let needLayout = !!plan.layout;
+
+  // parts list first, because everything else depends on it
+  if (plan.outline){
+    pr.set('outline', '…'); draw();
+    await oneGuard(pr, 'outline', failed, 'Parts list', async () => {
+      const r = await stageCall(`Revision request: ${req}\n\nCurrent spec (3D geometry omitted):\n${ctxSpec(spec, {})}\n\nSTAGE: REVISED OUTLINE. Apply the revision to the project_title, summary, assumptions, parts (identity only: name, qty, status, notes, price_aud, where_to_buy, alternative, printable, color_hex; NO geometry), equipment, materials, safety_notes and open_questions. Return the FULL updated lists, including everything unchanged, keeping the exact same names for unchanged parts.`,
+        stageSchema(['project_title', 'summary', 'assumptions', 'parts', 'equipment', 'materials', 'safety_notes', 'open_questions'], PART_ID_KEYS, ['project_title', 'summary', 'parts', 'equipment', 'materials']), { thinking: 0 });
+      ['project_title', 'summary', 'assumptions', 'equipment', 'materials', 'safety_notes', 'open_questions'].forEach(k => { if (r[k] != null) spec[k] = r[k]; });
+      const old = new Map(spec.parts.map(p => [_norm(p.name), p]));
+      const next = (r.parts || []).filter(p => p && p.name).map(np => {
+        const o = old.get(_norm(np.name));
+        if (o){ PART_ID_KEYS.forEach(k => { if (np[k] != null) o[k] = np[k]; }); return o; }
+        newNames.add(_norm(np.name)); return Object.assign({}, np);
+      });
+      if (next.length) spec.parts = next;
+      if (newNames.size) needLayout = true;
+    });
+    draw();
+  }
+  newNames.forEach(n => detailNames.add(n));
+  const head = `Revision request: ${req}\n\nProject: ${spec.project_title}\nSummary: ${spec.summary}\nFront axis: ${spec.front_axis || '+z'}\n\nPARTS:\n`;
+
+  const stepsTask = !plan.steps ? null : oneGuard(pr, 'steps', failed, 'Procedure', async () => {
+    const r = await stageCall(`${head}${partsDigest(spec.parts)}\n\nCurrent procedure JSON:\n${JSON.stringify(spec.procedure || [])}\nCurrent cut_list: ${JSON.stringify(spec.cut_list || [])}\n\nSTAGE: REVISED PROCEDURE. Apply the revision: return the COMPLETE updated procedure (every step, renumbered, each with its full diagram data; keep unchanged steps as they are) and cut_list if it is affected. Use the exact part names above in focus_parts, parts_in_view and demo anchors. Return no other keys.`,
+      stageSchema(['procedure', 'cut_list'], null, ['procedure']), { thinking: 0 });
+    if (Array.isArray(r.procedure) && r.procedure.length) spec.procedure = r.procedure;
+    if (r.cut_list) spec.cut_list = r.cut_list;
+  }).then(draw);
+  if (plan.steps) pr.set('steps', '…');
+
+  const circTask = !plan.circuit ? null : oneGuard(pr, 'circuit', failed, 'Circuit and code', async () => {
+    const r = await stageCall(`${head}${partsDigest(spec.parts)}\n\nCurrent circuit JSON: ${JSON.stringify(spec.circuit || null)}\nCurrent code JSON: ${JSON.stringify(spec.code || null)}\n\nSTAGE: REVISED CIRCUIT AND CODE. Apply the revision and return the complete updated circuit and code (pins in the code must match the circuit). Return no other keys.`,
+      stageSchema(['circuit', 'code'], null, []), { thinking: 0 });
+    if (r.circuit) spec.circuit = r.circuit; if (r.code) spec.code = r.code;
+  }).then(draw);
+  if (plan.circuit) pr.set('circuit', '…');
+
+  const geoTask = (async () => {
+    if (needLayout){
+      pr.set('layout', '…'); draw();
+      await oneGuard(pr, 'layout', failed, 'Layout', async () => {
+        const cur = spec.parts.map(p => `${p.name}: position ${JSON.stringify(p.position_mm || null)} rotation ${JSON.stringify(p.rotation_deg || null)} size ${JSON.stringify(p.size_mm || null)}`).join('\n');
+        const r = await stageCall(`${head}${partsDigest(spec.parts)}\n\nCurrent layout:\n${cur}\n\nSTAGE: REVISED LAYOUT. Apply the revision. Return, for EVERY part, position_mm (centre of its bounding box), rotation_deg, explode_offset_mm, instances (when qty > 1) and size_mm (w, h, d in mm). Keep unchanged parts exactly where they are; move or resize only what the revision needs, keeping everything touching correctly and nothing overlapping. Use the exact names above.`,
+          stageSchema(['parts'], ['name', 'position_mm', 'rotation_deg', 'explode_offset_mm', 'instances'], ['parts'], { size_mm: { type: 'object', properties: { w: { type: 'number' }, h: { type: 'number' }, d: { type: 'number' } } } }), { thinking: 1024 });
+        (r.parts || []).forEach((lp, i) => {
+          const part = findPart(spec, lp.name, i, (r.parts || []).length); if (!part) return;
+          const oldSz = part.size_mm, sz = lp.size_mm || {};
+          ['position_mm', 'rotation_deg', 'explode_offset_mm', 'instances', 'size_mm'].forEach(k => { if (lp[k] != null) part[k] = lp[k]; });
+          const changed = oldSz && sz.w && ['w', 'h', 'd'].some(k => Math.abs((sz[k] || 0) - (oldSz[k] || 0)) > 0.08 * (oldSz[k] || 1));
+          if (changed) detailNames.add(_norm(part.name));
+          if (sz.w && sz.h && sz.d && !(Array.isArray(part.primitives) && part.primitives.length)) part.primitives = [{ shape: 'rounded_box', w: sz.w, h: sz.h, d: sz.d }];
+        });
+      });
+      draw();
+    }
+    const todo = spec.parts.filter(p => detailNames.has(_norm(p.name)));
+    const chunks = []; for (let i = 0; i < todo.length; i += 3) chunks.push(todo.slice(i, i + 3));
+    if (!chunks.length) return;
+    let done = 0; pr.set('detail', `0/${chunks.length}`); draw();
+    await Promise.all(chunks.map(chunk => oneGuard(pr, 'detail', failed, '3D detail', async () => {
+      const cur = chunk.map(p => `PART ${p.name} current model: ${JSON.stringify(p.primitives || []).slice(0, 7000)}`).join('\n');
+      const r = await stageCall(`${head}${partsDigest(spec.parts)}\n\nSTAGE: REVISED 3D DETAIL. Rebuild the 3D model for ONLY these parts, applying the revision:\n${partsDigest(chunk, true)}\n${cur}\n\nFor each part return name, color_hex if it changes, pins (if electronic) and primitives. Keep the parts of the current model that the revision does not change. Origin = centre of the bounding box; primitives stay inside it. Follow the primitive rules exactly, with the full detail described there.`,
+        stageSchema(['parts'], ['name', 'color_hex', 'primitives', 'pins'], ['parts']), { thinking: 1024 });
+      (r.parts || []).forEach((dp, i) => {
+        const part = findPart(spec, dp.name, null, 0) || chunk[i]; if (!part) return;
+        if (Array.isArray(dp.primitives) && dp.primitives.length) part.primitives = dp.primitives;
+        if (dp.pins) part.pins = dp.pins; if (dp.color_hex) part.color_hex = dp.color_hex;
+      });
+      done++; pr.set('detail', `${done}/${chunks.length}`); draw();
+    }).then(() => { if (done >= chunks.length) pr.set('detail', '✓'); })));
+  })();
+
+  await Promise.all([stepsTask, circTask, geoTask]);
+  state.messages.push({ role: 'user', content: `Revision request: ${req}\nUpdate the build spec JSON accordingly.` }, { role: 'assistant', content: JSON.stringify(spec) });
+  spec._failedStages = failed;
+  return spec;
+}
+
+// ---------- UPGRADE ----------
+async function runUpgradePipeline(spec, g, W, stEl){
+  const ai = { parts: [] };
+  const labels = {};
+  if (g.shop) labels.shop = 'Shopping info';
+  if (g.model.length) { labels.layout = 'Layout'; labels.detail = '3D detail'; }
+  if (g.steps || g.demo || g.words || g.extras || g.cut || g.axis || g.model.length) labels.steps = 'Steps';
+  if (g.circuit || g.code) labels.circuit = 'Circuit & code';
+  const pr = tracker(stEl, labels), failed = [];
+  const draw = () => { try { streamUI.cache = {}; renderSpec(mergeUpgrade(spec, ai, g.words), { streaming: true }); showBanner('Upgrading, new pieces appear as they finish. ' + pr.text()); } catch(e){ console.warn(e); } pr.show(); };
+  const known = new Set((spec.parts || []).map(p => _norm(p.name)));
+  const acc = sp => { if (!known.has(_norm(sp.name))) return; let t = ai.parts.find(a => _norm(a.name) === _norm(sp.name)); if (!t){ t = { name: sp.name }; ai.parts.push(t); } Object.assign(t, sp); };
+  const head = `This is an existing build spec saved with an older version of MakeSpec. Upgrade only the piece described below and keep everything else exactly as it is.\n\nProject: ${spec.project_title}\nSummary: ${spec.summary}\nFront axis: ${spec.front_axis || '+z'}\n\nPARTS:\n`;
+  const pdig = partsDigest(spec.parts);
+  Object.keys(labels).forEach(k => pr.set(k, '…')); pr.show();
+  const tasks = [];
+
+  if (g.shop) tasks.push(oneGuard(pr, 'shop', failed, 'Shopping info', async () => {
+    const r = await stageCall(`${head}${pdig}\n\nSTAGE: SHOPPING INFO. ${W.shop.join(' ')} Return parts with name, price_aud, where_to_buy and alternative only, using the exact names above.`,
+      stageSchema(['parts'], ['name', 'price_aud', 'where_to_buy', 'alternative'], ['parts']), { thinking: 0 });
+    (r.parts || []).forEach(acc);
+  }).then(draw));
+
+  if (g.model.length) tasks.push((async () => {
+    const need = new Set(g.model.map(_norm));
+    const targets = spec.parts.filter(p => need.has(_norm(p.name)));
+    const sizes = new Map();
+    await oneGuard(pr, 'layout', failed, 'Layout', async () => {
+      const have = spec.parts.filter(p => !need.has(_norm(p.name))).map(p => `${p.name}: position ${JSON.stringify(p.position_mm || null)}`).join('\n');
+      const r = await stageCall(`${head}${pdig}\n\nParts that already have a layout (do not move these):\n${have || '(none)'}\n\nSTAGE: LAYOUT. ${W.model.join(' ')} For each part that does NOT yet have a layout (${targets.map(p => p.name).join(', ')}) give position_mm (centre of its bounding box), rotation_deg, explode_offset_mm, instances (if qty > 1) and size_mm (w, h, d in mm, real-world size). Return only those parts, with the exact names.`,
+        stageSchema(['parts'], ['name', 'position_mm', 'rotation_deg', 'explode_offset_mm', 'instances'], ['parts'], { size_mm: { type: 'object', properties: { w: { type: 'number' }, h: { type: 'number' }, d: { type: 'number' } } } }), { thinking: 1024 });
+      (r.parts || []).forEach(lp => {
+        const { size_mm, ...rest } = lp; const sz = size_mm || {};
+        if (sz.w && sz.h && sz.d){ sizes.set(_norm(lp.name), sz); rest.primitives = [{ shape: 'rounded_box', w: sz.w, h: sz.h, d: sz.d }]; }
+        acc(rest);
+      });
+    });
+    draw();
+    const chunks = []; for (let i = 0; i < targets.length; i += 3) chunks.push(targets.slice(i, i + 3));
+    let done = 0; pr.set('detail', `0/${chunks.length}`);
+    await Promise.all(chunks.map(chunk => oneGuard(pr, 'detail', failed, '3D detail', async () => {
+      const dig = chunk.map(p => { const sz = sizes.get(_norm(p.name)); return `${p.name} x${p.qty || 1}${p.notes ? ' - ' + p.notes : ''}${sz ? ` | bounding box mm w=${sz.w} h=${sz.h} d=${sz.d}, centred at origin` : ''}`; }).join('\n');
+      const r = await stageCall(`${head}${pdig}\n\nSTAGE: 3D DETAIL. Build the detailed 3D model for ONLY these parts:\n${dig}\n\nFor each return name, color_hex, printable and primitives (origin = centre of the bounding box; primitives stay inside it). Follow the primitive rules exactly with the full detail described there.`,
+        stageSchema(['parts'], ['name', 'color_hex', 'printable', 'primitives'], ['parts']), { thinking: 1024 });
+      (r.parts || []).forEach(acc);
+      done++; pr.set('detail', `${done}/${chunks.length}`); draw();
+    })));
+    if (done >= chunks.length) pr.set('detail', '✓');
+  })());
+
+  if (labels.steps) tasks.push(oneGuard(pr, 'steps', failed, 'Procedure', async () => {
+    const lines = [...W.steps, ...W.words, ...W.extras, ...W.demo, ...W.cut, ...W.axis];
+    const r = await stageCall(`${head}${pdig}\n\nCurrent procedure JSON:\n${JSON.stringify(spec.procedure || [])}\n\nSTAGE: PROCEDURE UPGRADE. ${lines.length ? 'Do this:\n- ' + lines.join('\n- ') : ''}\nReturn the complete procedure (same step numbers and titles; add the missing data to every step) ${g.cut ? 'and cut_list ' : ''}${g.axis ? 'and front_axis ' : ''}. Use the exact part names above.`,
+      stageSchema(['procedure', 'cut_list', 'front_axis'], null, ['procedure']), { thinking: 0 });
+    if (Array.isArray(r.procedure)) ai.procedure = r.procedure;
+    if (r.cut_list) ai.cut_list = r.cut_list; if (r.front_axis) ai.front_axis = r.front_axis;
+  }).then(draw));
+
+  if (labels.circuit) tasks.push(oneGuard(pr, 'circuit', failed, 'Circuit and code', async () => {
+    const r = await stageCall(`${head}${pdig}\n\nSTAGE: CIRCUIT AND CODE. ${[...W.circuit, ...W.code].join(' ')} Return only circuit and/or code.`,
+      stageSchema(['circuit', 'code'], null, []), { thinking: 0 });
+    if (r.circuit) ai.circuit = r.circuit; if (r.code) ai.code = r.code;
+  }).then(draw));
+
+  await Promise.all(tasks);
+  return { merged: mergeUpgrade(spec, ai, g.words), failed };
+}
+
 els.generateBtn.addEventListener('click', async () => {
   if (!els.idea.value.trim()){
     els.genStatus.className = 'status err';
@@ -4583,9 +4777,12 @@ els.reviseBtn.addEventListener('click', async () => {
   setBusy(els.reviseBtn, els.reviseStatus, true, 'Applying revision…');
   streamUI.begin('revise'); state.onText = streamUI.feed;
   askNotifyPermission();
+  let finalStatus = null;
   try {
-    const spec = await callAI(`Revision request: ${req}\nUpdate the build spec JSON accordingly.`);
+    let spec = await runRevisePipeline(req);
+    if (!spec) spec = await callAI(`Revision request: ${req}\nUpdate the build spec JSON accordingly.`);
     streamUI.end(); state.onText = null; streamUI.cache = {};
+    const failedStages = spec._failedStages || []; delete spec._failedStages;
     state.revision++;
     renderSpec(spec);
     els.stampRev.textContent = state.revision;
@@ -4596,15 +4793,14 @@ els.reviseBtn.addEventListener('click', async () => {
     const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     els.revHistory.insertAdjacentHTML('afterbegin', `<div><strong>Rev ${state.revision}</strong> (${time}): ${escapeHtml(req)}</div>`);
     els.revisionInput.value = '';
-    els.reviseStatus.className = 'status ok';
-    els.reviseStatus.textContent = 'Revision applied.';
+    finalStatus = [failedStages.length ? 'status err' : 'status ok', failedStages.length ? 'Revision applied, but some pieces failed: ' + failedStages.map(x => x.split(' (')[0]).join(', ') + '. Ask again to retry them.' : 'Revision applied.'];
     notifyIfHidden('Your revision is ready', spec.project_title || '');
   } catch(err){
-    els.reviseStatus.className = 'status err';
-    els.reviseStatus.textContent = err.message;
+    finalStatus = ['status err', err.message];
   } finally {
     streamUI.end(); state.onText = null;
     setBusy(els.reviseBtn, els.reviseStatus, false, '');
+    if (finalStatus){ els.reviseStatus.className = finalStatus[0]; els.reviseStatus.textContent = finalStatus[1]; }
   }
 });
 
